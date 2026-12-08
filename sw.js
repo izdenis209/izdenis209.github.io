@@ -1,5 +1,5 @@
 // Ізденіс 209 — офлайн жұмыс үшін қарапайым кэш
-const CACHE = 'izdenis209-v6';
+const CACHE = 'izdenis209-v7';
 const FILES = ['./', './index.html', './config.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './og.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
