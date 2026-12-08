@@ -1,0 +1,17 @@
+{
+  "name": "Ізденіс 209 — ғылыми-әдістемелік қосымша",
+  "short_name": "Ізденіс 209",
+  "description": "Ғылыми жобалар (Дарын/Зерде), педагог аттестациясы, жас мамандар мен тәлімгерлік",
+  "lang": "kk",
+  "start_url": "./index.html#home",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b4a63",
+  "theme_color": "#0b4a63",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
