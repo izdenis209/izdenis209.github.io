@@ -35,6 +35,8 @@ function env_() {
       const tk = Utilities.getUuid(); cache.put('tk' + tk, '1', 21600); return tk;
     },
     isTeacher(tk) { if (!tk || !cache.get('tk' + tk)) return false; cache.put('tk' + tk, '1', 21600); return true; },
+    memo(k, fn) { const c = cache.get('m' + k); if (c) return JSON.parse(c); const v = fn(); try { cache.put('m' + k, JSON.stringify(v), 60); } catch (e) {} return v; },
+    forget() { cache.remove('mmenu'); },
     lock(fn) {
       const l = LockService.getScriptLock();
       if (!l.tryLock(20000)) throw err('Сервер бос емес, қайталап жатырмыз.', 'busy');
@@ -115,15 +117,19 @@ function makeCore(db, env) {
     if (q.k === 'multi') {
       if (!Array.isArray(a)) return 0;
       const hit = a.filter(x => q.c.indexOf(x) >= 0).length;
-      return Math.round(Math.max(0, hit - (a.length - hit)) / q.c.length * q.p);
+      return Math.round(Math.max(0, hit - (a.length - hit)) / q.c.length * q.p * 2) / 2;
     }
-    if (q.k === 'match') return Array.isArray(a) ? Math.round(q.m.filter((m, i) => a[i] === m[1]).length / q.m.length * q.p) : 0;
+    if (q.k === 'match') return Array.isArray(a) ? Math.round(q.m.filter((m, i) => a[i] === m[1]).length / q.m.length * q.p * 2) / 2 : 0;
     if (q.k === 'short') return q.a.split('|').some(x => norm(x) === norm(a)) ? q.p : 0;
     return null;
   }
+  // Нұсқалар: v=0 барлығына ортақ, v=1,2 тек сол нұсқаға
+  const vars = test => test.qs.map(q => q.v || 0).filter((v, i, a) => v && a.indexOf(v) === i).sort();
+  const qsOf = (test, v) => test.qs.filter(q => !q.v || q.v === (v || vars(test)[0]));
+  const maxOf = test => qsOf(test).reduce((s, q) => s + q.p, 0);
   function score(test, t) {
     const pts = {}; let sum = 0, max = 0, wait = 0;
-    test.qs.forEach(q => {
+    qsOf(test, t.v).forEach(q => {
       max += q.p;
       const m = t.man[q.id], v = m == null ? auto(q, t.ans[q.id]) : Math.min(m, q.p);
       pts[q.id] = v;
@@ -136,11 +142,15 @@ function makeCore(db, env) {
   // Сыныптар тізімі
   const rosters = () => db.list('cls').sort((a, b) => a.cls.localeCompare(b.cls, 'kk', { numeric: true }));
   const ofTest = t => { const w = t.rs || []; return w.length ? rosters().filter(c => w.indexOf(c.id) >= 0) : []; };
+  // Бір жұмысты әр сыныпқа бөлек ашуға болады
+  const onList = t => (t.rs || []).length ? (t.on || (t.open ? t.rs : [])).filter(x => t.rs.indexOf(x) >= 0) : [];
+  const isOpen = t => (t.rs || []).length ? onList(t).length > 0 : !!t.open;
+  const fold = s => norm(s).replace(/[әқңөұүіһғйы]/g, c => ({ 'ә': 'а', 'қ': 'к', 'ң': 'н', 'ө': 'о', 'ұ': 'у', 'ү': 'у', 'і': 'и', 'һ': 'х', 'ғ': 'г', 'й': 'и', 'ы': 'и' })[c]);
   const tryKey = (tid, cls, name) => tid + '|' + norm(cls) + '|' + norm(name);
 
   function getTest(id) { return db.get('tests', id) || fail('Жұмыс табылмады. Кодты тексеріңіз.'); }
   function getTry(id) { return db.get('tries', id) || fail('Оқушы жұмысы табылмады.', 'gone'); }
-  function putTest(t) { db.put('tests', t.id, t, [t.id, t.title, t.cls]); }
+  function putTest(t) { if (env.forget) env.forget(); db.put('tests', t.id, t, [t.id, t.title, t.cls]); }
   function putTry(t, test) {
     const s = test ? score(test, t) : null;
     if (s) t.res = [s.sum, s.max];
@@ -149,10 +159,16 @@ function makeCore(db, env) {
 
   // Оқушыға дұрыс жауапсыз жіберіледі
   function forStudent(test, t) {
-    const qs = (test.shuf ? mix(test.qs, t.id) : test.qs).map(q => {
-      const r = { id: q.id, k: q.k, text: q.text, p: q.p, img: q.img || '' };
+    let list = qsOf(test, t.v);
+    if (test.shuf) { // тек бір бөлімнің ішінде араластырылады
+      const g = []; list.forEach(q => { const l = g[g.length - 1]; l && l[0].h === q.h ? l.push(q) : g.push([q]); });
+      list = [].concat.apply([], g.map(x => mix(x, t.id)));
+    }
+    const qs = list.map(q => {
+      const r = { id: q.id, k: q.k, text: q.text, p: q.p, img: q.img || '', h: q.h || '' };
+      if (q.k === 'table') r.f = q.f;
       if (q.k === 'one' || q.k === 'multi') { const o = q.o.map((x, i) => [i, x]); r.o = test.shuf ? mix(o, t.id + q.id) : o; }
-      if (q.k === 'match') { r.l = q.m.map(m => m[0]); r.r = mix(q.m.map(m => m[1]), t.id + q.id); }
+      if (q.k === 'match') { r.l = q.m.map(m => m[0]); r.r = mix(q.m.map(m => m[1]).concat(q.x || []).filter((x, i, a) => a.indexOf(x) === i), t.id + q.id); }
       return r;
     });
     return { aid: t.id, token: t.token, name: t.name, cls: t.cls, now: env.now(), start: t.start, deadline: t.deadline, sub: t.sub || 0,
@@ -166,7 +182,7 @@ function makeCore(db, env) {
   function cleanTest(d, old) {
     const qs = (Array.isArray(d.qs) ? d.qs : []).slice(0, 60).map((q, i) => {
       const n = i + 1 + '-тапсырма: ';
-      const r = { id: str(q.id, 12) || env.uid().slice(0, 8), k: q.k, text: str(q.text, 6000), p: Math.round(num(q.p, 1, 100, 1)), img: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(q.img || '') ? q.img : '', crit: str(q.crit, 3000) };
+      const r = { id: str(q.id, 12) || env.uid().slice(0, 8), k: q.k, text: str(q.text, 6000), p: Math.round(num(q.p, 1, 100, 1)), img: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(q.img || '') ? q.img : '', crit: str(q.crit, 3000), h: str(q.h, 300), v: Math.round(num(q.v, 0, 4, 0)) };
       if (!r.text) fail(n + 'сұрақ мәтіні жоқ.');
       if (q.k === 'one' || q.k === 'multi') {
         r.o = []; r.c = [];
@@ -177,6 +193,10 @@ function makeCore(db, env) {
       } else if (q.k === 'match') {
         r.m = (q.m || []).slice(0, 12).map(m => [str(m[0], 500), str(m[1], 500)]).filter(m => m[0] && m[1]);
         if (r.m.length < 2) fail(n + 'кемінде екі жұп керек.');
+        r.x = (Array.isArray(q.x) ? q.x : []).slice(0, 6).map(x => str(x, 500)).filter(Boolean);
+      } else if (q.k === 'table') {
+        r.f = (Array.isArray(q.f) ? q.f : []).slice(0, 24).map(x => [str(x[0], 300), str(x[1], 300)]).filter(x => x[0] || x[1]);
+        if (!r.f.length) fail(n + 'кемінде бір өріс керек.');
       } else if (q.k === 'short') {
         r.a = str(q.a, 500); if (!norm(r.a)) fail(n + 'дұрыс жауап жазылмаған.');
       } else if (q.k !== 'open') fail(n + 'түрі белгісіз.');
@@ -184,13 +204,13 @@ function makeCore(db, env) {
     });
     if (!qs.length) fail('Кемінде бір тапсырма қосыңыз.');
     const title = str(d.title, 200); if (!title) fail('Тақырыбын жазыңыз.');
-    return { id: old ? old.id : '', at: old ? old.at : env.now(), open: old ? old.open : false, kind: d.kind === 'ТЖБ' ? 'ТЖБ' : 'БЖБ', title: title, subject: str(d.subject, 100), cls: str(d.cls, 60),
+    return { id: old ? old.id : '', at: old ? old.at : env.now(), open: old ? old.open : false, on: old ? old.on || null : null, kind: d.kind === 'ТЖБ' ? 'ТЖБ' : 'БЖБ', title: title, subject: str(d.subject, 100), cls: str(d.cls, 60),
       min: Math.round(num(d.min, 1, 240, 40)), limit: Math.round(num(d.limit, 0, 20, 0)), shuf: !!d.shuf, fs: !!d.fs, show: !!d.show, lang: d.lang === 'ru' ? 'ru' : 'kk', rs: (Array.isArray(d.rs) ? d.rs : []).slice(0, 20).map(x => str(x, 30)), qs: qs };
   }
   function brief(test, t) {
     const s = score(test, t), now = env.now();
-    return { id: t.id, name: t.name, cls: t.cls, start: t.start, deadline: t.deadline, sub: t.sub || 0, why: t.why || '', late: t.late || 0, seen: t.seen, away: !t.sub && t.away, cur: t.cur,
-      n: test.qs.filter(q => !empty(t.ans[q.id])).length, sum: s.sum, max: s.max, wait: s.wait, pts: s.pts, t: t.t, done: t.done, outs: outs(t), sig: t.ev.length,
+    return { id: t.id, name: t.name, cls: t.cls, start: t.start, deadline: t.deadline, sub: t.sub || 0, why: t.why || '', late: t.late || 0, seen: t.seen, away: !t.sub && t.away, cur: t.cur, v: vars(test).length ? t.v || vars(test)[0] : 0,
+      n: qsOf(test, t.v).filter(q => !empty(t.ans[q.id])).length, sum: s.sum, max: s.max, wait: s.wait, pts: s.pts, t: t.t, done: t.done, outs: outs(t), sig: t.ev.length,
       awayMs: t.ev.reduce((x, e) => x + (e.d || 0), 0), over: !t.sub && now > t.deadline + GRACE, rejoin: !!t.rejoin };
   }
 
@@ -207,7 +227,7 @@ function makeCore(db, env) {
     if (seq < t.seq) return; // ескі дерек кешігіп келсе, жаңасын өшірмейді
     t.seq = seq; t.away = !!s.away; t.cur = num(s.cur, 0, 99, 0);
     const take = (o, f) => { const r = {}; Object.keys(o || {}).slice(0, 60).forEach(k => { const v = f(o[k]); if (v !== undefined) r[str(k, 12)] = v; }); return r; };
-    t.ans = take(s.ans, v => typeof v === 'string' ? v.slice(0, 4000) : typeof v === 'number' ? v : Array.isArray(v) ? v.slice(0, 12).map(x => typeof x === 'number' ? x : String(x == null ? '' : x).slice(0, 500)) : undefined);
+    t.ans = take(s.ans, v => typeof v === 'string' ? v.slice(0, 4000) : typeof v === 'number' ? v : Array.isArray(v) ? v.slice(0, 24).map(x => typeof x === 'number' ? x : String(x == null ? '' : x).slice(0, 1000)) : undefined);
     t.t = take(s.t, v => Math.round(num(v, 0, 1e9, 0)));
     t.done = take(s.done, v => Math.round(num(v, 0, 1e9, 0)));
   }
@@ -215,23 +235,39 @@ function makeCore(db, env) {
   const pub = {
     info(r) {
       const t = getTest('t' + str(r.code, 6));
-      const cl = t.open ? ofTest(t).map(c => ({ cls: c.cls, names: c.names })) : [];
-      return { lang: t.lang || 'kk', classes: cl, kind: t.kind, title: t.title, subject: t.subject, cls: t.cls, min: t.min, n: t.qs.length, max: t.qs.reduce((s, q) => s + q.p, 0), open: t.open, limit: t.limit, fs: t.fs };
+      const on = onList(t), cl = ofTest(t).filter(c => on.indexOf(c.id) >= 0).map(c => c.cls);
+      return { lang: t.lang || 'kk', classes: cl, kind: t.kind, title: t.title, subject: t.subject, cls: t.cls, min: t.min, n: qsOf(t).length, max: maxOf(t), open: isOpen(t), limit: t.limit, fs: t.fs };
+    },
+    // Кодсыз кіру: сыныптар және оларға ашық тұрған жұмыстар (есімдер көрсетілмейді)
+    menu() {
+      const f = () => {
+        const ts = db.list('tests').filter(t => (t.rs || []).length && isOpen(t));
+        const ord = t => (t.kind === 'ТЖБ' ? '2' : '1') + t.subject + t.title;
+        return { classes: rosters().map(c => ({ cls: c.cls, lang: c.lang, works: ts.filter(t => onList(t).indexOf(c.id) >= 0).sort((a, b) => ord(a).localeCompare(ord(b), 'kk', { numeric: true })).map(t => ({ code: t.id.slice(1), kind: t.kind, title: t.title, subject: t.subject, min: t.min, n: qsOf(t).length, max: maxOf(t) })) })) };
+      };
+      return env.memo ? env.memo('menu', f) : f();
+    },
+    // Тізім толық берілмейді: тегінің немесе атының алғашқы 3 әрпі бойынша ғана ізделеді
+    who(r) {
+      const t = getTest('t' + str(r.code, 6)), on = onList(t), q = fold(str(r.q, 40));
+      if (q.length < 3) fail('Кемінде 3 әріп жазыңыз.');
+      const c = ofTest(t).filter(x => on.indexOf(x.id) >= 0 && norm(x.cls) === norm(r.cls))[0] || fail('Мұғалім бұл жұмысты әлі ашқан жоқ немесе жауып қойды.');
+      return { names: c.names.filter(n => fold(n).indexOf(q) === 0 || fold(n).split(' ').some(w => w.indexOf(q) === 0)).slice(0, 8) };
     },
     start(r) {
       const test = getTest('t' + str(r.code, 6)), name = str(r.name, 80).replace(/\s+/g, ' '), cls = str(r.cls, 20).replace(/\s+/g, '');
       if (norm(name).split(' ').length < 2) fail('Тегіңіз бен атыңызды толық жазыңыз.');
       if (!cls) fail('Сыныбыңызды жазыңыз.');
-      const rl = ofTest(test);
-      if (rl.length && !rl.some(c => norm(c.cls) === norm(cls) && c.names.some(n => norm(n) === norm(name)))) fail('Атыңызды сынып тізімінен таңдаңыз.');
+      const rl = ofTest(test), me = rl.filter(c => norm(c.cls) === norm(cls))[0], idx = me ? me.names.map(norm).indexOf(norm(name)) : -1;
+      if (rl.length && idx < 0) fail('Атыңызды сынып тізімінен таңдаңыз.');
       const key = tryKey(test.id, cls, name), old = db.find('tries', key);
       if (old) {
         if (!old.rejoin) fail('Бұл атпен жұмыс басталып қойған. Басқа телефоннан жалғастыру үшін мұғалімнен рұқсат сұраңыз.');
         old.rejoin = false; old.token = env.uid(); putTry(old, test); return forStudent(test, old);
       }
-      if (!test.open) fail('Мұғалім бұл жұмысты әлі ашқан жоқ немесе жауып қойды.');
-      const now = env.now();
-      const t = { id: 'a' + env.uid().replace(/-/g, '').slice(0, 12), tid: test.id, key: key, name: name, cls: cls, token: env.uid(), start: now, deadline: now + test.min * 60000, limit: test.limit,
+      if (rl.length ? onList(test).indexOf(me.id) < 0 : !test.open) fail('Мұғалім бұл жұмысты әлі ашқан жоқ немесе жауып қойды.');
+      const now = env.now(), vs = vars(test);
+      const t = { v: vs.length ? vs[(idx < 0 ? Math.floor(env.rand() * vs.length) : idx) % vs.length] : 0, id: 'a' + env.uid().replace(/-/g, '').slice(0, 12), tid: test.id, key: key, name: name, cls: cls, token: env.uid(), start: now, deadline: now + test.min * 60000, limit: test.limit,
         sub: 0, why: '', late: 0, seen: now, seq: 0, ans: {}, t: {}, done: {}, cur: 0, away: false, ev: [], man: {}, forg: 0 };
       putTry(t); return forStudent(test, t);
     },
@@ -256,7 +292,7 @@ function makeCore(db, env) {
   const adm = {
     tests() {
       const n = {}; db.keys('tries').forEach(k => { k = String(k).split('|')[0]; n[k] = (n[k] || 0) + 1; });
-      return { list: db.list('tests').map(t => ({ id: t.id, at: t.at, kind: t.kind, title: t.title, subject: t.subject, cls: t.cls, min: t.min, open: t.open, n: t.qs.length, max: t.qs.reduce((s, q) => s + q.p, 0), tries: n[t.id] || 0 })).sort((a, b) => b.at - a.at) };
+      return { list: db.list('tests').map(t => ({ id: t.id, at: t.at, kind: t.kind, title: t.title, subject: t.subject, cls: t.cls, min: t.min, open: isOpen(t), rs: ofTest(t).map(c => ({ id: c.id, cls: c.cls, on: onList(t).indexOf(c.id) >= 0 })), vars: vars(t).length, n: qsOf(t).length, max: maxOf(t), tries: n[t.id] || 0 })).sort((a, b) => b.at - a.at) };
     },
     test(r) { return { test: getTest(r.id) }; },
     saveTest(r) {
@@ -265,8 +301,12 @@ function makeCore(db, env) {
       if (!t.id) { do t.id = 't' + (100000 + Math.floor(env.rand() * 900000)); while (db.get('tests', t.id)); }
       putTest(t); return { id: t.id };
     },
-    setOpen(r) { const t = getTest(r.id); t.open = !!r.open; putTest(t); return {}; },
-    delTest(r) { db.list('tries', r.id + '|').forEach(t => db.del('tries', t.id)); db.del('tests', r.id); return {}; },
+    setOpen(r) {
+      const t = getTest(r.id), on = onList(t);
+      if ((t.rs || []).length) { t.on = r.c ? on.filter(x => x !== r.c).concat(r.open ? [r.c] : []) : r.open ? t.rs.slice() : []; t.open = t.on.length > 0; } else t.open = !!r.open;
+      putTest(t); return {};
+    },
+    delTest(r) { db.list('tries', r.id + '|').forEach(t => db.del('tries', t.id)); db.del('tests', r.id); if (env.forget) env.forget(); return {}; },
     live(r) {
       const test = getTest(r.id), list = db.list('tries', test.id + '|'), seen = {}; list.forEach(t => seen[t.key] = 1);
       const miss = ofTest(test).map(c => ({ cls: c.cls, names: c.names.filter(n => !seen[tryKey(test.id, c.cls, n)]) }));
@@ -280,9 +320,10 @@ function makeCore(db, env) {
       if (!names.length) fail('Кемінде бір оқушы жазыңыз.');
       const bad = names.filter(n => norm(n).split(' ').length < 2); if (bad.length) fail('Тегі мен аты толық емес: ' + bad.slice(0, 3).join(', '));
       const c = { id: 'c-' + norm(cls), cls: cls, lang: r.lang === 'ru' ? 'ru' : 'kk', names: names };
+      if (env.forget) env.forget();
       db.put('cls', c.id, c, [c.id, c.cls, c.lang, names.length]); return { id: c.id };
     },
-    delRoster(r) { db.del('cls', str(r.id, 30)); return {}; },
+    delRoster(r) { db.del('cls', str(r.id, 30)); if (env.forget) env.forget(); return {}; },
     attempt(r) { const t = getTry(r.aid), test = getTest(t.tid), b = brief(test, t); b.ans = t.ans; b.man = t.man; b.ev = t.ev; return { test: test, a: b, now: env.now() }; },
     grade(r) {
       const t = getTry(r.aid), test = getTest(t.tid), q = test.qs.filter(x => x.id === r.q)[0] || fail('Тапсырма табылмады.');
@@ -293,7 +334,7 @@ function makeCore(db, env) {
     reopen(r) { const t = getTry(r.aid); if (t.sub || env.now() > t.deadline) t.deadline = Math.max(t.deadline, env.now() + 600000); t.sub = 0; t.why = ''; t.late = 0; t.rejoin = true; t.forg = outs(t); putTry(t); return {}; },
     extend(r) { const t = getTry(r.aid); if (t.sub) fail('Жұмыс тапсырылып қойған.'); t.deadline = Math.max(t.deadline, env.now()) + 300000; putTry(t); return {}; }
   };
-  const READ = ['info', 'resume', 'rosters', 'tests', 'test', 'live', 'attempt'];
+  const READ = ['info', 'menu', 'who', 'resume', 'rosters', 'tests', 'test', 'live', 'attempt'];
   return {
     score: score, auto: auto,
     handle(r) {
