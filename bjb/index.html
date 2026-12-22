@@ -53,8 +53,11 @@ dialog{border:0;border-radius:16px;padding:22px;width:min(700px,calc(100vw - 20p
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{padding:9px 8px;border-bottom:1px solid var(--line);text-align:start}
 .qe{border:1.5px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px}.two{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .line{display:flex;gap:8px;align-items:center}
+/* Қағазға шығару */
+#pr{display:none}
+@media print{:root{color-scheme:light!important}@page{size:A4;margin:14mm}body{background:#fff;color:#000;font-size:11pt;line-height:1.35}#app,dialog,.toast{display:none!important}#pr{display:block}.ps{break-after:page}.ps:last-child{break-after:auto}.ps h2{font-size:14pt;margin-bottom:2mm}.ps .pq{break-inside:avoid;border-top:.3mm solid #999;padding:2mm 0}.ps .pa{margin-top:1mm;white-space:pre-wrap;overflow-wrap:anywhere}.ps .pc{color:#333;font-size:10pt;white-space:pre-wrap}.ps table{font-size:10pt}.ps td,.ps th{border:.3mm solid #777;padding:1mm 1.5mm}.ps .okt,.ps .redt,.ps .mut{color:#000}.ps .sg{margin-top:6mm}}
 </style></head><body>
-<div id="app"></div><dialog id="dlg"></dialog>
+<div id="app"></div><dialog id="dlg"></dialog><div id="pr"></div>
 <script src="config.js"></script>
 <script>
 // Платформаның ортақ логикасы: серверде де (Google Apps Script), демо режимде де осы код жұмыс істейді.
@@ -171,7 +174,7 @@ function makeCore(db, env) {
     });
     if (!qs.length) fail('Кемінде бір тапсырма қосыңыз.');
     const title = str(d.title, 200); if (!title) fail('Тақырыбын жазыңыз.');
-    return { id: old ? old.id : '', at: old ? old.at : env.now(), open: old ? old.open : false, on: old ? old.on || null : null, kind: d.kind === 'ТЖБ' ? 'ТЖБ' : 'БЖБ', title: title, subject: str(d.subject, 100), cls: str(d.cls, 60),
+    return { id: old ? old.id : '', at: old ? old.at : env.now(), open: old ? old.open : false, on: old ? old.on || null : null, pap: old ? old.pap || {} : {}, kind: d.kind === 'ТЖБ' ? 'ТЖБ' : 'БЖБ', title: title, subject: str(d.subject, 100), cls: str(d.cls, 60),
       min: Math.round(num(d.min, 1, 240, 40)), limit: Math.round(num(d.limit, 0, 20, 0)), shuf: !!d.shuf, fs: !!d.fs, show: !!d.show, lang: d.lang === 'ru' ? 'ru' : 'kk', rs: (Array.isArray(d.rs) ? d.rs : []).slice(0, 20).map(x => str(x, 30)), qs: qs };
   }
   function brief(test, t) {
@@ -227,6 +230,7 @@ function makeCore(db, env) {
       if (!cls) fail('Сыныбыңызды жазыңыз.');
       const rl = ofTest(test), me = rl.filter(c => norm(c.cls) === norm(cls))[0], idx = me ? me.names.map(norm).indexOf(norm(name)) : -1;
       if (rl.length && idx < 0) fail('Атыңызды сынып тізімінен таңдаңыз.');
+      if (me && ((test.pap || {})[me.id] || []).map(norm).indexOf(norm(name)) >= 0) fail('Сен бұл жұмысты қағазбен тапсырғансың. Қате болса, мұғалімге айт.');
       const key = tryKey(test.id, cls, name), old = db.find('tries', key);
       if (old) {
         if (!old.rejoin) fail('Бұл атпен жұмыс басталып қойған. Басқа телефоннан жалғастыру үшін мұғалімнен рұқсат сұраңыз.');
@@ -276,9 +280,14 @@ function makeCore(db, env) {
     delTest(r) { db.list('tries', r.id + '|').forEach(t => db.del('tries', t.id)); db.del('tests', r.id); if (env.forget) env.forget(); return {}; },
     live(r) {
       const test = getTest(r.id), list = db.list('tries', test.id + '|'), seen = {}; list.forEach(t => seen[t.key] = 1);
-      const miss = ofTest(test).map(c => ({ cls: c.cls, names: c.names.filter(n => !seen[tryKey(test.id, c.cls, n)]) }));
+      const miss = ofTest(test).map(c => ({ cls: c.cls, id: c.id, names: c.names.filter(n => !seen[tryKey(test.id, c.cls, n)] && ((test.pap || {})[c.id] || []).indexOf(n) < 0), paper: ((test.pap || {})[c.id] || []).filter(n => c.names.indexOf(n) >= 0) }));
       return { now: env.now(), test: test, list: list.map(t => brief(test, t)), miss: miss };
     },
+    // Қағазбен тапсырғандар: олар «бастамағандар» тізімінен шығады және онлайн бастай алмайды
+    paper(r) { const t = getTest(r.id), c = db.get('cls', str(r.c, 30)) || fail('Сынып табылмады.'); t.pap = t.pap || {}; t.pap[c.id] = c.names.filter(n => (Array.isArray(r.names) ? r.names : []).indexOf(n) >= 0); putTest(t); return {}; },
+    openAll(r) { db.list('tests').forEach(t => { if (!(t.rs || []).length) return; t.on = r.open ? t.rs.slice() : []; t.open = !!r.open; putTest(t); }); return {}; },
+    // Қағазға шығару үшін барлық жауап
+    answers(r) { const test = getTest(r.id); return { now: env.now(), test: test, list: db.list('tries', test.id + '|').map(t => { const b = brief(test, t); b.ans = t.ans; b.ev = t.ev; return b; }) }; },
     rosters() { return { list: rosters() }; },
     saveRoster(r) {
       const cls = str(r.cls, 20).replace(/\s+/g, ''), seen = {};
@@ -301,7 +310,7 @@ function makeCore(db, env) {
     reopen(r) { const t = getTry(r.aid); if (t.sub || env.now() > t.deadline) t.deadline = Math.max(t.deadline, env.now() + 600000); t.sub = 0; t.why = ''; t.late = 0; t.rejoin = true; t.forg = outs(t); putTry(t); return {}; },
     extend(r) { const t = getTry(r.aid); if (t.sub) fail('Жұмыс тапсырылып қойған.'); t.deadline = Math.max(t.deadline, env.now()) + 300000; putTry(t); return {}; }
   };
-  const READ = ['info', 'menu', 'who', 'resume', 'rosters', 'tests', 'test', 'live', 'attempt'];
+  const READ = ['info', 'menu', 'who', 'resume', 'rosters', 'tests', 'test', 'live', 'attempt', 'answers'];
   return {
     score: score, auto: auto,
     handle(r) {
@@ -327,7 +336,7 @@ const app = $('#app'), dlg = $('#dlg'), API = String(window.API_URL || '').trim(
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('bjb.' + k)); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem('bjb.' + k) : localStorage.setItem('bjb.' + k, JSON.stringify(v)); } catch {} } };
 let lang = 'kk'; const T = (kk, ru) => lang === 'ru' ? ru : kk;
 // Сервердің оқушыға арналған хабарлары
-const RU = [['Бұл атпен жұмыс', 'Работа под этим именем уже начата. Чтобы продолжить с другого телефона, попроси разрешение у учителя.'], ['Мұғалім бұл жұмысты', 'Учитель ещё не открыл эту работу или уже закрыл её.'], ['Жұмыс басқа құрылғыда', 'Работа открыта на другом устройстве.'], ['Кемінде 3 әріп', 'Напиши не меньше 3 букв.'], ['Атыңызды сынып', 'Выбери своё имя из списка класса.'], ['Серверге қосыла', 'Не удалось связаться с сервером. Проверь интернет.'], ['Тегіңіз бен', 'Напиши фамилию и имя полностью.'], ['Сыныбыңызды', 'Напиши свой класс.'], ['Жұмыс табылмады', 'Работа не найдена. Проверь код.']];
+const RU = [['Бұл атпен жұмыс', 'Работа под этим именем уже начата. Чтобы продолжить с другого телефона, попроси разрешение у учителя.'], ['Мұғалім бұл жұмысты', 'Учитель ещё не открыл эту работу или уже закрыл её.'], ['Жұмыс басқа құрылғыда', 'Работа открыта на другом устройстве.'], ['Сен бұл жұмысты қағазбен', 'Ты уже сдал(а) эту работу на бумаге. Если это ошибка, скажи учителю.'], ['Кемінде 3 әріп', 'Напиши не меньше 3 букв.'], ['Атыңызды сынып', 'Выбери своё имя из списка класса.'], ['Серверге қосыла', 'Не удалось связаться с сервером. Проверь интернет.'], ['Тегіңіз бен', 'Напиши фамилию и имя полностью.'], ['Сыныбыңызды', 'Напиши свой класс.'], ['Жұмыс табылмады', 'Работа не найдена. Проверь код.']];
 const say = m => lang === 'ru' ? (RU.find(([k]) => String(m).startsWith(k)) || [0, m])[1] : m;
 const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
 const mmss = ms => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -551,10 +560,12 @@ async function works() {
   page('<div class="wrap"><p class="mut">Жүктеліп жатыр</p></div>');
   await run(null, async () => {
     const { list } = await api('tests');
-    page(`<div class="wrap stackv"><div class="row sp"><h1>Жұмыстар</h1><div class="row"><button class="main" id="new">Жаңа жұмыс</button><button id="im">Файлдан қосу</button><button id="cl">Сыныптар</button><button id="exit">Шығу</button></div></div>
+    page(`<div class="wrap stackv"><div class="row sp"><h1>Жұмыстар</h1><div class="row"><button class="main" id="new">Жаңа жұмыс</button><button id="oa">Барлығын ашу</button><button id="ca">Барлығын жабу</button><button id="im">Файлдан қосу</button><button id="cl">Сыныптар</button><button id="exit">Шығу</button></div></div>
     <div class="works">${list.map(t => `<div data-id="${esc(t.id)}"><div class="row sp"><div><p><span class="kind">${esc(t.kind)}</span> <span class="mut">${esc([t.subject, t.cls].filter(Boolean).join(', '))}</span></p><h2>${esc(t.title)}</h2><p class="mut num">${t.n} тапсырма, ${t.max} балл, ${t.min} мин${t.vars > 1 ? `, ${t.vars} нұсқа` : ''}. Тапсырғандар мен орындап жатқандар: ${t.tries}</p></div><div><p class="big num">${esc(t.id.slice(1))}</p>${t.rs.length ? '' : `<p class="${t.open ? 'okt' : 'mut'}">${t.open ? 'Ашық' : 'Жабық'}</p>`}</div></div>
     ${t.rs.length ? `<div class="row"><span class="mut">Оқушыларға ашу:</span>${t.rs.map(c => `<button data-c="${esc(c.id)}" class="${c.on ? 'opn' : ''}" aria-pressed="${c.on}">${esc(c.cls)}${c.on ? ' ашық' : ''}</button>`).join('')}</div>` : ''}<div class="row"><button class="main" data-a="live">Бақылау</button>${t.rs.length ? '' : `<button data-a="open">${t.open ? 'Жабу' : 'Ашу'}</button>`}<button data-a="link">Сілтеме</button><button data-a="edit">Өзгерту</button><button data-a="copy">Көшірме</button><button class="red" data-a="del">Өшіру</button></div></div>`).join('') || '<div><p>Әзірге жұмыс жоқ. «Жаңа жұмыс» түймесін басып, алғашқы БЖБ-ны құрастырыңыз.</p></div>'}</div></div>`);
-    $('#new').onclick = e => run(e.target, () => editor(null)); $('#cl').onclick = classes; $('#im').onclick = importer; $('#exit').onclick = () => { tk = ''; try { sessionStorage.removeItem('bjb.tk'); } catch {} home(); };
+    $('#new').onclick = e => run(e.target, () => editor(null)); $('#cl').onclick = classes; $('#im').onclick = importer;
+    $('#oa').onclick = e => sure('Барлық жұмыс өз сыныптарына ашылады. Оқушылар сұрақтарды бірден көре алады, үйден де бастай алады.', 'Барлығын ашу', () => run(e.target, async () => { await api('openAll', { open: true }); await works(); toast('Барлық жұмыс ашылды. Оқушыларда 1 минутқа дейін көрінеді.'); }));
+    $('#ca').onclick = e => sure('Барлық жұмыс жабылады. Бастап қойған оқушылар аяқтай алады.', 'Барлығын жабу', () => run(e.target, async () => { await api('openAll', { open: false }); await works(); toast('Барлық жұмыс жабылды.'); })); $('#exit').onclick = () => { tk = ''; try { sessionStorage.removeItem('bjb.tk'); } catch {} home(); };
     $$('.works [data-c]').forEach(b => b.onclick = () => { const t = list.find(x => x.id === b.closest('[data-id]').dataset.id), c = t.rs.find(x => x.id === b.dataset.c); run(b, async () => { await api('setOpen', { id: t.id, open: !c.on, c: c.id }); c.on = !c.on; b.className = c.on ? 'opn' : ''; b.setAttribute('aria-pressed', c.on); b.textContent = c.cls + (c.on ? ' ашық' : ''); toast(c.on ? `${c.cls} сыныбына ашылды. Оқушыларда 1 минутқа дейін көрінеді.` : `${c.cls} сыныбына жабылды.`); }); });
     $$('.works [data-a]').forEach(b => b.onclick = () => {
       const t = list.find(x => x.id === b.closest('[data-id]').dataset.id), a = b.dataset.a;
@@ -688,7 +699,8 @@ function live(id) {
   let last = {}, sound = false, first = true, data, sort = 'sig', only = '', ctx;
   const mine = () => data.list.filter(a => !only || a.cls === only);
   page(`<div class="wrap stackv"><div class="row sp"><button id="back">Артқа</button><div class="row"><label class="chk"><input type="checkbox" id="snd"> Дыбыспен белгі беру</label></div></div><div id="top" class="stackv"></div>
-  <div class="row sp"><label class="row">Реті <select id="srt" style="width:auto;margin:0"><option value="sig">Белгісі көбі алдымен</option><option value="name">Аты бойынша</option><option value="sum">Балы бойынша</option></select></label><label class="row" id="cw" hidden>Сынып <select id="ocl" style="width:auto;margin:0"></select></label><button id="tsv">Кестені көшіру</button></div><div id="pups"></div><div id="mis" class="stackv"></div><div id="ana" class="stackv"></div></div>`);
+  <div class="row sp"><label class="row">Реті <select id="srt" style="width:auto;margin:0"><option value="sig">Белгісі көбі алдымен</option><option value="name">Аты бойынша</option><option value="sum">Балы бойынша</option></select></label><label class="row" id="cw" hidden>Сынып <select id="ocl" style="width:auto;margin:0"></select></label><button id="prn">Қағазға шығару</button><button id="tsv">Кестені көшіру</button></div><div id="pups"></div><div id="mis" class="stackv"></div><div id="ana" class="stackv"></div></div>`);
+  $('#prn').onclick = () => data && printBox(id, only);
   $('#back').onclick = works; $('#srt').onchange = e => { sort = e.target.value; draw(); }; $('#ocl').onchange = e => { only = e.target.value; draw(); };
   $('#snd').onchange = e => { sound = e.target.checked; if (sound) { ctx ||= new AudioContext(); beep(); } };
   const beep = () => { try { const o = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = .15; o.frequency.value = 880; o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + .25); } catch {} };
@@ -702,7 +714,12 @@ function live(id) {
     $('#top').innerHTML = `<div><p class="kind">${esc(t.kind)}, код <span class="num">${esc(t.id.slice(1))}</span></p><h1>${esc(t.title)}</h1></div><div class="figs num"><div><p class="big">${list.length - done.length}</p><p class="mut">орындап жатыр</p></div><div><p class="big">${done.length}</p><p class="mut">тапсырды</p></div><div><p class="big ${awayN ? 'redt' : ''}">${awayN}</p><p class="mut">қазір беттен тыс</p></div><div><p class="big">${avg == null ? '–' : avg + '%'}</p><p class="mut">орташа нәтиже</p></div></div>`;
     const all = [...new Set([...(data.miss || []).map(c => c.cls), ...data.list.map(a => a.cls)])]; $('#cw').hidden = all.length < 2;
     if ($('#ocl').options.length !== all.length + 1) $('#ocl').innerHTML = '<option value="">Барлығы</option>' + all.map(c => `<option ${c === only ? 'selected' : ''}>${esc(c)}</option>`).join('');
-    $('#mis').innerHTML = left ? `<h2>Әлі бастамағандар: ${left}</h2>${miss.filter(c => c.names.length).map(c => `<p><b>${esc(c.cls)}</b> (${c.names.length}): ${esc(c.names.join(', '))}</p>`).join('')}` : (data.miss || []).length ? '<p class="okt">Тізімдегі барлық оқушы бастады.</p>' : '';
+    const pap = miss.reduce((s, c) => s + (c.paper || []).length, 0);
+    $('#mis').innerHTML = miss.length ? `${left ? `<h2>Әлі бастамағандар: ${left}</h2>` : '<p class="okt">Онлайн тапсыратындардың бәрі бастады.</p>'}${pap ? `<p class="mut">Қағазбен тапсырған деп белгіленгені: ${pap}</p>` : ''}${miss.map(c => `<div class="stackv" style="gap:6px"><div class="row sp"><b>${esc(c.cls)} (${c.names.length})</b><button data-pp="${esc(c.id)}">Қағазбен тапсырғандарды белгілеу</button></div>${c.names.length ? `<p>${esc(c.names.join(', '))}</p>` : ''}</div>`).join('')}` : '';
+    $$('[data-pp]').forEach(b => b.onclick = () => { const c = data.miss.find(x => x.id === b.dataset.pp), all = [...c.paper, ...c.names].sort((x, y) => x.localeCompare(y, 'kk'));
+      ask(`<div class="stackv"><h2>${esc(c.cls)}: қағазбен тапсырғандар</h2><p>Белгіленген оқушы бұл жұмысты онлайн бастай алмайды. Онлайн бастап қойғандар бұл тізімде жоқ.</p><div class="row"><button id="pa">Бәрін белгілеу</button><button id="pn">Белгіні алу</button></div><div>${all.map((n, i) => `<label class="chk"><input type="checkbox" data-pi="${i}" ${c.paper.includes(n) ? 'checked' : ''}> ${esc(n)}</label>`).join('')}</div><div class="row"><button class="main" id="ps">Сақтау</button><button data-x>Болдырмау</button></div></div>`, d => {
+        $('#pa', d).onclick = () => $$('[data-pi]', d).forEach(x => x.checked = true); $('#pn', d).onclick = () => $$('[data-pi]', d).forEach(x => x.checked = false);
+        $('#ps', d).onclick = e => run(e.target, async () => { await api('paper', { id, c: c.id, names: $$('[data-pi]:checked', d).map(x => all[+x.dataset.pi]) }); d.close(); toast('Сақталды'); poll(); }); }); });
     const s = [...list].sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name, 'kk') : sort === 'sum' ? b.sum - a.sum : b.away - a.away || b.outs - a.outs || b.sig - a.sig || a.name.localeCompare(b.name, 'kk'));
     $('#pups').innerHTML = s.map(a => `<button class="pup ${a.away ? 'away' : ''}" data-a="${esc(a.id)}"><span><b>${esc(a.name)}</b>, ${esc(a.cls)}${a.v ? `, ${a.v}-нұсқа` : ''}</span><b class="num">${a.sum} / ${a.max}${a.wait && a.sub ? ' <span class="mut">+ тексеру</span>' : ''}</b>
     <span class="${a.away || a.why === 'limit' ? 'redt' : a.sub ? 'okt' : 'mut'}">${status(a, now)}${a.late ? `, ${dur(a.late)} кешікті` : ''}</span><span class="num mut">${a.sub ? dur(a.sub - a.start) : mmss(a.deadline - now) + ' қалды'}</span>
@@ -724,20 +741,45 @@ function live(id) {
   poll(); const iv = setInterval(poll, DEMO ? 3000 : 8000); leave = () => clearInterval(iv);
 }
 function ansHtml(q, a) {
-  if (a == null || a === '' || Array.isArray(a) && !a.some(x => x !== '')) return '<span class="mut">Жауап жоқ</span>';
-  const mk = (t, ok) => `<span class="${ok ? 'okt' : 'redt'}">${esc(t)}${ok ? '' : ' (қате)'}</span>`;
+  if (a == null || a === '' || Array.isArray(a) && !a.some(x => x !== '')) return `<span class="mut">${T('Жауап жоқ', 'Нет ответа')}</span>`;
+  const mk = (t, ok) => `<span class="${ok ? 'okt' : 'redt'}">${esc(t)}${ok ? '' : T(' (қате)', ' (неверно)')}</span>`;
   if (q.k === 'one') return mk(q.o[a], q.c.includes(a)); if (q.k === 'multi') return a.map(x => mk(q.o[x], q.c.includes(x))).join('<br>');
-  if (q.k === 'table') { let g = null; return q.f.map(([x, l], i) => { const t = x && x !== g ? `<b>${esc(x)}</b><br>` : ''; g = x; return `${t}${l ? esc(l) + ': ' : ''}${a[i] ? `<span style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(a[i])}</span>` : '<span class="mut">жауап жоқ</span>'}`; }).join('<br>'); }
-  if (q.k === 'match') return q.m.map((m, i) => `${esc(m[0])}: ${a[i] ? mk(a[i], a[i] === m[1]) : '<span class="mut">жауап жоқ</span>'}`).join('<br>'); return `<span style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(a)}</span>`;
+  if (q.k === 'table') { let g = null; return q.f.map(([x, l], i) => { const t = x && x !== g ? `<b>${esc(x)}</b><br>` : ''; g = x; return `${t}${l ? esc(l) + ': ' : ''}${a[i] ? `<span style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(a[i])}</span>` : `<span class="mut">${T('жауап жоқ', 'нет ответа')}</span>`}`; }).join('<br>'); }
+  if (q.k === 'match') return q.m.map((m, i) => `${esc(m[0])}: ${a[i] ? mk(a[i], a[i] === m[1]) : `<span class="mut">${T('жауап жоқ', 'нет ответа')}</span>`}`).join('<br>'); return `<span style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(a)}</span>`;
 }
 const right = q => q.k === 'one' || q.k === 'multi' ? q.c.map(i => q.o[i]).join('; ') : q.k === 'short' ? q.a.split('|').map(x => x.trim()).join(' / ') : q.k === 'match' ? '' : q.crit;
+// ── Қағазға шығару ──
+function printBox(id, only, aid) {
+  ask(`<div class="stackv"><h2>Қағазға шығару</h2><p>${aid ? 'Бір оқушының жұмысы.' : `${only ? esc(only) + ' сыныбының' : 'Барлық сыныптың'} тапсырылған жұмыстары, әр оқушы жаңа беттен.`} Ашылған терезеде принтерді немесе «PDF ретінде сақтау» таңдаңыз.</p><label class="chk"><input type="checkbox" id="pk" checked> Дұрыс жауаптарын қосу</label><label class="chk"><input type="checkbox" id="pv" checked> Беттен шығу белгілерін қосу</label>${aid ? '' : '<label class="chk"><input type="checkbox" id="pt" checked> Соңына жалпы нәтиже кестесін қосу</label>'}<div class="row"><button class="main" id="pg">Шығару</button><button data-x>Жабу</button></div></div>`, d => $('#pg', d).onclick = e => {
+    const o = { key: $('#pk', d).checked, ev: $('#pv', d).checked, tab: $('#pt', d)?.checked };
+    run(e.target, async () => {
+      const r = await api('answers', { id }), L = r.list.filter(a => aid ? a.id === aid : a.sub && (!only || a.cls === only)).sort((a, b) => a.cls.localeCompare(b.cls, 'kk', { numeric: true }) || a.name.localeCompare(b.name, 'kk'));
+      if (!L.length) return toast('Әзірге тапсырылған жұмыс жоқ.');
+      lang = r.test.lang; $('#pr').innerHTML = L.map(a => sheet(r.test, a, r.now, o)).join('') + (o.tab ? totals(r.test, L) : ''); lang = 'kk';
+      await Promise.all($$('#pr img').map(i => i.decode?.().catch(() => {}))); d.close(); await wait(50); print();
+    });
+  });
+}
+function sheet(t, a, now, o) {
+  const L = t.lang === 'ru' ? ['Ученик', 'Класс', 'Вариант', 'Дата', 'Баллы', 'Время', 'Вопрос', 'Верный ответ', 'Дескриптор', 'не проверено', 'Выходы со страницы', 'не было', 'Учитель'] : ['Оқушы', 'Сынып', 'Нұсқа', 'Күні', 'Балл', 'Уақыты', 'Сұрақ', 'Дұрыс жауап', 'Дескриптор', 'тексерілмеген', 'Беттен шығуы', 'болмаған', 'Мұғалім'];
+  const k = t.lang === 'ru' ? (t.kind === 'ТЖБ' ? 'СОЧ' : 'СОР') : t.kind, key = q => q.k === 'match' ? q.m.map(m => m.join(': ')).join('\n') : right(q); let h = null;
+  return `<section class="ps"><h2>${esc(k)}. ${esc(t.title)}</h2><p>${esc(t.subject)}</p><p><b>${L[0]}:</b> ${esc(a.name)} &nbsp; <b>${L[1]}:</b> ${esc(a.cls)}${a.v ? ` &nbsp; <b>${L[2]}:</b> ${a.v}` : ''} &nbsp; <b>${L[3]}:</b> ${new Date(a.start).toLocaleDateString('ru-RU')}</p><p><b>${L[4]}: ${pt(a.sum)} / ${a.max}</b>${a.wait ? ` (${L[9]}: ${a.wait})` : ''}${a.sub ? ` &nbsp; <b>${L[5]}:</b> ${dur(a.sub - a.start)}` : ''}</p>
+  ${QS(t, a).map((q, i) => { const hd = q.h && q.h !== h ? `<p><b>${esc(q.h)}</b></p>` : ''; h = q.h; return `<div class="pq">${hd}<p><b>${L[6]} ${i + 1}.</b> <span style="white-space:pre-wrap">${esc(q.text)}</span></p><div class="pa">${ansHtml(q, a.ans[q.id])}</div>${o.key && key(q) ? `<p class="pc"><b>${q.k === 'open' || q.k === 'table' ? L[8] : L[7]}:</b> ${esc(key(q))}</p>` : ''}<p><b>${L[4]}: ${a.pts[q.id] == null ? '____' : pt(a.pts[q.id])} / ${q.p}</b> &nbsp; ${dur(a.t[q.id] || 0)}</p></div>`; }).join('')}
+  ${o.ev ? `<p class="pq"><b>${L[10]}:</b> ${a.outs ? `${a.outs} рет/раз, ${dur(a.awayMs)}`.replace(t.lang === 'ru' ? 'рет/' : '/раз', '') : L[11]}</p>` : ''}<p class="sg">${L[12]}: ____________________</p></section>`;
+}
+function totals(t, L) {
+  const ru = t.lang === 'ru', H = ru ? ['№', 'Ученик', 'Класс', 'Баллы', '%', 'Время', 'Выходы'] : ['№', 'Оқушы', 'Сынып', 'Балл', '%', 'Уақыты', 'Беттен шығуы'];
+  return `<section class="ps"><h2>${ru ? 'Общие результаты' : 'Жалпы нәтиже'}. ${esc(t.title)}</h2><table><thead><tr>${H.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${L.map((a, i) => `<tr><td>${i + 1}</td><td>${esc(a.name)}</td><td>${esc(a.cls)}</td><td>${pt(a.sum)} / ${a.max}${a.wait ? ' *' : ''}</td><td>${Math.round(a.sum / a.max * 100)}</td><td>${dur(a.sub - a.start)}</td><td>${a.outs}</td></tr>`).join('')}</tbody></table>${L.some(a => a.wait) ? `<p>* ${ru ? 'есть непроверенные задания' : 'тексерілмеген тапсырмасы бар'}</p>` : ''}</section>`;
+}
 async function pupil(aid) {
   const { test: t, a, now } = await api('attempt', { aid });
   const qs = QS(t, a), redo = m => { toast(m); return pupil(aid); };
   ask(`<div class="stackv"><div class="row sp"><h2>${esc(a.name)}, ${esc(a.cls)}${a.v ? `, ${a.v}-нұсқа` : ''}</h2><button data-x>Жабу</button></div><p class="big num" id="tot">${a.sum} / ${a.max} балл</p><p class="mut">${status(a, now)}. Бастады: ${new Date(a.start).toLocaleTimeString('kk-KZ', { hour: '2-digit', minute: '2-digit' })}${a.sub ? `, жалпы ${dur(a.sub - a.start)}` : ''}</p>
   <div class="row">${a.sub ? '<button data-d="reopen">Қайта ашу (+10 мин)</button>' : `<button data-d="extend">5 минут қосу</button><button data-d="finish">Жұмысты аяқтау</button>${a.rejoin ? '' : '<button data-d="reopen">Басқа телефоннан кіруге рұқсат</button>'}`}</div>
+  <button id="p1">Осы жұмысты қағазға шығару</button>
   <h3>Белгілер</h3>${a.ev.length ? `<div class="note red num">${a.ev.map(e => `<p>${mmss(e.at)}${qs.findIndex(q => q.id === e.q) >= 0 ? `, ${qs.findIndex(q => q.id === e.q) + 1}-тапсырмада` : ''}: ${EV[e.y]}${e.d ? ', ' + dur(e.d) : !a.sub && (e.y === 'leave' || e.y === 'blur') ? ', әлі оралмады' : ''}</p>`).join('')}</div>` : '<p class="okt">Беттен шықпаған.</p>'}
   <h3>Жауаптары</h3>${qs.map((q, i) => `<div class="qe">${q.h ? `<p class="kind">${esc(q.h)}</p>` : ''}<p class="num mut">${i + 1}-тапсырма. Жұмсаған уақыты: <b>${a.t[q.id] ? dur(a.t[q.id]) : '0 с'}</b>${a.done[q.id] != null ? `. Бітірді: басталғаннан кейін ${dur(a.done[q.id])}` : ''}</p><p style="white-space:pre-wrap">${esc(q.text)}</p><div>${ansHtml(q, a.ans[q.id])}</div>${right(q) ? `<p class="mut" style="white-space:pre-wrap">${q.k === 'open' || q.k === 'table' ? 'Дескриптор' : 'Дұрыс жауап'}: ${esc(right(q))}</p>` : ''}<label class="row">Балл <input type="number" inputmode="decimal" min="0" max="${q.p}" step="0.5" data-g="${esc(q.id)}" style="width:90px;margin:0" value="${a.pts[q.id] ?? ''}"> / ${q.p}${a.pts[q.id] == null ? ' <span class="redt">тексеру керек</span>' : ''}</label></div>`).join('')}<button data-x>Жабу</button></div>`, d => {
+    $('#p1', d).onclick = () => printBox(t.id, '', aid);
     $$('[data-d]', d).forEach(b => b.onclick = () => run(b, async () => { await api(b.dataset.d, { aid }); await redo(b.dataset.d === 'reopen' ? 'Рұқсат берілді. Оқушы сол код, аты және сыныбымен қайта кірсін.' : 'Орындалды'); }));
     $$('[data-g]', d).forEach(x => x.onchange = () => run(null, async () => { const r = await api('grade', { aid, q: x.dataset.g, v: x.value }); $('#tot', d).textContent = `${r.a.sum} / ${r.a.max} балл`; x.value = r.a.pts[x.dataset.g] ?? ''; $('.redt', x.parentNode)?.remove(); toast('Балл сақталды'); }));
   });
