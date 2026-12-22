@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="kk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>БЖБ және ТЖБ тапсыру</title>
+<meta name="claude:search" content="Оқушылардан БЖБ және ТЖБ жұмыстарын телефон арқылы онлайн қабылдайтын платформа. Мұғалім тапсырма құрастырады, код береді, әр оқушының уақытын, жауабын және беттен шыққан сәттерін бақылайды. Online school test platform with timer, per-question timing and tab-switch proctoring in Kazakh.">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12162a);--ink:light-dark(#16204a,#e9ecff);--mut:light-dark(#5a6387,#a4acd0);--pen:light-dark(#2340c8,#8fa4ff);--band:light-dark(#2340c8,#1c2a7a);--soft:light-dark(#edf0fd,#1d2342);--line:light-dark(#cfd6f3,#343c66);--red:light-dark(#c8102e,#ff7d8c);--rsoft:light-dark(#fde9ec,#43202c);--ok:light-dark(#0b7a4b,#5fd3a0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Onest,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,7vw,50px);line-height:1.05;font-weight:800;text-wrap:balance}h2{font-size:24px;line-height:1.15;font-weight:800}h3{font-size:17px;font-weight:600}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:9px 18px;border:0;border-radius:10px;background:var(--soft);color:var(--pen);font-weight:600;cursor:pointer}
+button.main{background:var(--band);color:#fff}button.red{background:var(--rsoft);color:var(--red)}button.link{background:none;padding-inline:4px}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--pen);outline-offset:2px}
+input:not([type=checkbox],[type=radio]),select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg)}
+textarea{min-height:110px;resize:vertical}input[type=checkbox],input[type=radio]{width:22px;height:22px;accent-color:var(--band);flex:none;margin:0}
+label{display:block;font-weight:500}label>input:not([type=checkbox],[type=radio]),label>select,label>textarea{margin-top:4px;font-weight:400}
+.wrap{max-width:1080px;margin:auto;padding:24px 16px 56px}.narrow{max-width:720px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.sp{justify-content:space-between}.stackv{display:grid;gap:14px}
+.mut{color:var(--mut)}.redt{color:var(--red)}.okt{color:var(--ok)}.num{font-variant-numeric:tabular-nums}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px}
+.note{padding:12px 14px;border-radius:10px;background:var(--soft)}.note.red{background:var(--rsoft);color:var(--red)}
+.demo{background:var(--rsoft);color:var(--red);padding:9px 16px;font-size:14px;text-align:center}
+dialog{border:0;border-radius:16px;padding:22px;width:min(700px,calc(100vw - 20px));max-height:90dvh;overflow:auto;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0b1030b8}
+.toast{position:fixed;inset:auto 16px 20px;margin:auto;max-width:460px;padding:13px 16px;border-radius:12px;background:#16204a;color:#fff;z-index:99;text-align:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* Басты бет: торкөз дәптер */
+.hero{background:var(--band);color:#fff;position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(#ffffff1f 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,#ffffff1f 1px,transparent 1px) 0 0/24px 24px}
+.hero::after{content:"";position:absolute;inset:0 26px 0 auto;width:2px;background:#ff5a6e}
+.hero .in{position:relative;z-index:1;max-width:1080px;margin:auto;padding:46px 44px 50px 16px;display:grid;gap:26px}
+.hero .sheet{background:var(--bg);color:var(--ink);border-radius:14px;padding:20px;display:grid;gap:14px;max-width:460px}
+.code{font-size:30px!important;font-weight:800!important;letter-spacing:.18em;text-align:center}
+@media(min-width:820px){.hero .in{grid-template-columns:1fr 440px;align-items:center;padding-block:80px}}
+/* Тапсыру беті */
+.bar{position:sticky;top:0;z-index:5;background:var(--band);color:#fff;padding:10px 16px}
+.bar .time{font-size:26px;font-weight:800;line-height:1.1}.bar.low{background:#b30d28}
+.dots{display:flex;flex-wrap:wrap;gap:6px}.dots button{min-height:40px;width:40px;padding:0}.dots .has{background:var(--band);color:#fff}.dots .on{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--pen)}
+.q{white-space:pre-wrap;font-size:19px;line-height:1.45;overflow-wrap:anywhere}.pic{max-width:100%;border-radius:10px;display:block}
+.opt{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;min-height:52px;font-weight:400;overflow-wrap:anywhere}.opt:has(:checked){border-color:var(--pen);background:var(--soft)}
+.exam{position:relative;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.exam textarea,.exam input{user-select:text;-webkit-user-select:text}
+.wm{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:.07;overflow:hidden;font-weight:600;line-height:74px;word-spacing:26px;transform:rotate(-18deg) scale(1.4)}
+/* Мұғалім */
+.works{display:grid;border-top:1.5px solid var(--line)}.works>div{padding:16px 0;border-bottom:1.5px solid var(--line);display:grid;gap:10px}
+.kind{font-weight:800;color:var(--pen)}.big{font-size:28px;font-weight:800;line-height:1.1}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px}
+.pup{width:100%;text-align:start;background:none;border-radius:0;border-bottom:1px solid var(--line);color:inherit;font-weight:400;padding:12px 4px;display:grid;gap:5px 14px;grid-template-columns:1fr auto}
+.pup.away{background:var(--rsoft);padding-inline:10px}.pup b{font-weight:600}
+.meter{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;grid-column:1/-1}.meter i{display:block;height:100%;background:var(--band)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{padding:9px 8px;border-bottom:1px solid var(--line);text-align:start}
+.qe{border:1.5px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px}.two{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.line{display:flex;gap:8px;align-items:center}
+</style></head><body>
+<div id="app"></div><dialog id="dlg"></dialog>
+<script src="config.js"></script>
+<script>
+// Платформаның ортақ логикасы: серверде де (Google Apps Script), демо режимде де осы код жұмыс істейді.
+function makeCore(db, env) {
+  const GRACE = 60000;
+  const fail = (m, code) => { const e = new Error(m); e.user = true; e.code = code || ''; throw e; };
+  const str = (v, n) => String(v == null ? '' : v).slice(0, n).trim();
+  const num = (v, lo, hi, d) => { v = Number(v); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
+  const norm = s => String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е').replace(/[«»"'.,;:!?()]/g, ' ').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
+  const empty = a => a == null || a === '' || (Array.isArray(a) && !a.some(x => x !== '' && x != null));
+
+  function rng(seed) {
+    let h = 2166136261;
+    for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+    return () => { h = (h + 0x6D2B79F5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function mix(arr, seed) {
+    const a = arr.slice(), r = rng(seed);
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); const x = a[i]; a[i] = a[j]; a[j] = x; }
+    return a;
+  }
+
+  // Автоматты балл. null = мұғалім өзі тексереді
+  function auto(q, a) {
+    if (empty(a)) return 0;
+    if (q.k === 'one') return a === q.c[0] ? q.p : 0;
+    if (q.k === 'multi') {
+      if (!Array.isArray(a)) return 0;
+      const hit = a.filter(x => q.c.indexOf(x) >= 0).length;
+      return Math.round(Math.max(0, hit - (a.length - hit)) / q.c.length * q.p);
+    }
+    if (q.k === 'match') return Array.isArray(a) ? Math.round(q.m.filter((m, i) => a[i] === m[1]).length / q.m.length * q.p) : 0;
+    if (q.k === 'short') return q.a.split('|').some(x => norm(x) === norm(a)) ? q.p : 0;
+    return null;
+  }
+  function score(test, t) {
+    const pts = {}; let sum = 0, max = 0, wait = 0;
+    test.qs.forEach(q => {
+      max += q.p;
+      const m = t.man[q.id], v = m == null ? auto(q, t.ans[q.id]) : Math.min(m, q.p);
+      pts[q.id] = v;
+      if (v == null) wait++; else sum += v;
+    });
+    return { pts: pts, sum: sum, max: max, wait: wait };
+  }
+  const outs = t => t.ev.filter(e => e.y === 'leave' || e.y === 'blur').length;
+
+  function getTest(id) { return db.get('tests', id) || fail('Жұмыс табылмады. Кодты тексеріңіз.'); }
+  function getTry(id) { return db.get('tries', id) || fail('Оқушы жұмысы табылмады.', 'gone'); }
+  function putTest(t) { db.put('tests', t.id, t, [t.id, t.title, t.cls]); }
+  function putTry(t, test) {
+    const s = test ? score(test, t) : null;
+    if (s) t.res = [s.sum, s.max];
+    db.put('tries', t.id, t, [t.key, t.name, t.cls, t.res ? t.res[0] : '', t.res ? t.res[1] : '', outs(t), t.sub ? Math.round((t.sub - t.start) / 6000) / 10 : '']);
+  }
+
+  // Оқушыға дұрыс жауапсыз жіберіледі
+  function forStudent(test, t) {
+    const qs = (test.shuf ? mix(test.qs, t.id) : test.qs).map(q => {
+      const r = { id: q.id, k: q.k, text: q.text, p: q.p, img: q.img || '' };
+      if (q.k === 'one' || q.k === 'multi') { const o = q.o.map((x, i) => [i, x]); r.o = test.shuf ? mix(o, t.id + q.id) : o; }
+      if (q.k === 'match') { r.l = q.m.map(m => m[0]); r.r = mix(q.m.map(m => m[1]), t.id + q.id); }
+      return r;
+    });
+    return { aid: t.id, token: t.token, name: t.name, cls: t.cls, now: env.now(), start: t.start, deadline: t.deadline, sub: t.sub || 0,
+      test: { id: test.id, kind: test.kind, title: test.title, subject: test.subject, limit: test.limit, fs: test.fs }, forg: t.forg || 0, qs: qs,
+      st: { seq: t.seq, ans: t.ans, t: t.t, done: t.done, cur: t.cur, ev: t.ev }, result: t.sub ? result(test, t) : null };
+  }
+  function result(test, t) {
+    if (!test.show) return {};
+    const s = score(test, t); return { sum: s.sum, max: s.max, wait: s.wait };
+  }
+  function cleanTest(d, old) {
+    const qs = (Array.isArray(d.qs) ? d.qs : []).slice(0, 60).map((q, i) => {
+      const n = i + 1 + '-тапсырма: ';
+      const r = { id: str(q.id, 12) || env.uid().slice(0, 8), k: q.k, text: str(q.text, 6000), p: Math.round(num(q.p, 1, 100, 1)), img: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(q.img || '') ? q.img : '', crit: str(q.crit, 3000) };
+      if (!r.text) fail(n + 'сұрақ мәтіні жоқ.');
+      if (q.k === 'one' || q.k === 'multi') {
+        r.o = []; r.c = [];
+        (q.o || []).slice(0, 10).forEach((x, j) => { x = str(x, 1000); if (x) { if ((q.c || []).indexOf(j) >= 0) r.c.push(r.o.length); r.o.push(x); } });
+        if (r.o.length < 2) fail(n + 'кемінде екі нұсқа керек.');
+        if (!r.c.length) fail(n + 'дұрыс жауап белгіленбеген.');
+        if (q.k === 'one') r.c = r.c.slice(0, 1);
+      } else if (q.k === 'match') {
+        r.m = (q.m || []).slice(0, 12).map(m => [str(m[0], 500), str(m[1], 500)]).filter(m => m[0] && m[1]);
+        if (r.m.length < 2) fail(n + 'кемінде екі жұп керек.');
+      } else if (q.k === 'short') {
+        r.a = str(q.a, 500); if (!norm(r.a)) fail(n + 'дұрыс жауап жазылмаған.');
+      } else if (q.k !== 'open') fail(n + 'түрі белгісіз.');
+      return r;
+    });
+    if (!qs.length) fail('Кемінде бір тапсырма қосыңыз.');
+    const title = str(d.title, 200); if (!title) fail('Тақырыбын жазыңыз.');
+    return { id: old ? old.id : '', at: old ? old.at : env.now(), open: old ? old.open : false, kind: d.kind === 'ТЖБ' ? 'ТЖБ' : 'БЖБ', title: title, subject: str(d.subject, 100), cls: str(d.cls, 60),
+      min: Math.round(num(d.min, 1, 240, 40)), limit: Math.round(num(d.limit, 0, 20, 0)), shuf: !!d.shuf, fs: !!d.fs, show: !!d.show, qs: qs };
+  }
+  function brief(test, t) {
+    const s = score(test, t), now = env.now();
+    return { id: t.id, name: t.name, cls: t.cls, start: t.start, deadline: t.deadline, sub: t.sub || 0, why: t.why || '', late: t.late || 0, seen: t.seen, away: !t.sub && t.away, cur: t.cur,
+      n: test.qs.filter(q => !empty(t.ans[q.id])).length, sum: s.sum, max: s.max, wait: s.wait, pts: s.pts, t: t.t, done: t.done, outs: outs(t), sig: t.ev.length,
+      awayMs: t.ev.reduce((x, e) => x + (e.d || 0), 0), over: !t.sub && now > t.deadline + GRACE, rejoin: !!t.rejoin };
+  }
+
+  function mergeState(t, s) {
+    if (!s || typeof s !== 'object') return;
+    const evs = {}; t.ev.forEach(e => evs[e.id] = e);
+    (Array.isArray(s.ev) ? s.ev : []).slice(-200).forEach(e => {
+      if (['leave', 'blur', 'fs', 'copy', 'paste', 'reload'].indexOf(e.y) < 0) return;
+      const id = str(e.id, 16), o = evs[id];
+      evs[id] = { id: id, y: e.y, at: num(e.at, 0, 1e9, 0), d: Math.max(num(e.d, 0, 1e9, 0), o ? o.d || 0 : 0), q: str(e.q, 12) };
+    });
+    t.ev = Object.keys(evs).map(k => evs[k]).sort((a, b) => a.at - b.at).slice(0, 300);
+    const seq = num(s.seq, 0, 1e9, 0);
+    if (seq < t.seq) return; // ескі дерек кешігіп келсе, жаңасын өшірмейді
+    t.seq = seq; t.away = !!s.away; t.cur = num(s.cur, 0, 99, 0);
+    const take = (o, f) => { const r = {}; Object.keys(o || {}).slice(0, 60).forEach(k => { const v = f(o[k]); if (v !== undefined) r[str(k, 12)] = v; }); return r; };
+    t.ans = take(s.ans, v => typeof v === 'string' ? v.slice(0, 4000) : typeof v === 'number' ? v : Array.isArray(v) ? v.slice(0, 12).map(x => typeof x === 'number' ? x : String(x == null ? '' : x).slice(0, 500)) : undefined);
+    t.t = take(s.t, v => Math.round(num(v, 0, 1e9, 0)));
+    t.done = take(s.done, v => Math.round(num(v, 0, 1e9, 0)));
+  }
+
+  const pub = {
+    info(r) {
+      const t = getTest('t' + str(r.code, 6));
+      return { kind: t.kind, title: t.title, subject: t.subject, cls: t.cls, min: t.min, n: t.qs.length, max: t.qs.reduce((s, q) => s + q.p, 0), open: t.open, limit: t.limit, fs: t.fs };
+    },
+    start(r) {
+      const test = getTest('t' + str(r.code, 6)), name = str(r.name, 80).replace(/\s+/g, ' '), cls = str(r.cls, 20).replace(/\s+/g, '');
+      if (norm(name).split(' ').length < 2) fail('Тегіңіз бен атыңызды толық жазыңыз.');
+      if (!cls) fail('Сыныбыңызды жазыңыз.');
+      const key = test.id + '|' + norm(cls) + '|' + norm(name), old = db.find('tries', key);
+      if (old) {
+        if (!old.rejoin) fail('Бұл атпен жұмыс басталып қойған. Басқа телефоннан жалғастыру үшін мұғалімнен рұқсат сұраңыз.');
+        old.rejoin = false; old.token = env.uid(); putTry(old, test); return forStudent(test, old);
+      }
+      if (!test.open) fail('Мұғалім бұл жұмысты әлі ашқан жоқ немесе жауып қойды.');
+      const now = env.now();
+      const t = { id: 'a' + env.uid().replace(/-/g, '').slice(0, 12), tid: test.id, key: key, name: name, cls: cls, token: env.uid(), start: now, deadline: now + test.min * 60000, limit: test.limit,
+        sub: 0, why: '', late: 0, seen: now, seq: 0, ans: {}, t: {}, done: {}, cur: 0, away: false, ev: [], man: {}, forg: 0 };
+      putTry(t); return forStudent(test, t);
+    },
+    resume(r) {
+      const t = getTry(str(r.aid, 20)); if (t.token !== r.token) fail('Жұмыс басқа құрылғыда ашылған.', 'gone');
+      return forStudent(getTest(t.tid), t);
+    },
+    save(r) {
+      const t = getTry(str(r.aid, 20)), now = env.now(); if (t.token !== r.token) fail('Жұмыс басқа құрылғыда ашылған.', 'gone');
+      if (!t.sub) {
+        mergeState(t, r.st); t.seen = now;
+        const lim = t.limit && outs(t) - (t.forg || 0) >= t.limit;
+        if (r.submit || lim) {
+          t.sub = now; t.away = false; t.why = lim ? 'limit' : r.submit === 'time' ? 'time' : 'self';
+          if (now > t.deadline + GRACE) t.late = now - t.deadline;
+        }
+        putTry(t, t.sub ? getTest(t.tid) : null);
+      }
+      return { now: now, deadline: t.deadline, sub: t.sub, why: t.why, forg: t.forg || 0, result: t.sub ? result(getTest(t.tid), t) : null };
+    }
+  };
+  const adm = {
+    tests() {
+      const n = {}; db.keys('tries').forEach(k => { k = String(k).split('|')[0]; n[k] = (n[k] || 0) + 1; });
+      return { list: db.list('tests').map(t => ({ id: t.id, at: t.at, kind: t.kind, title: t.title, subject: t.subject, cls: t.cls, min: t.min, open: t.open, n: t.qs.length, max: t.qs.reduce((s, q) => s + q.p, 0), tries: n[t.id] || 0 })).sort((a, b) => b.at - a.at) };
+    },
+    test(r) { return { test: getTest(r.id) }; },
+    saveTest(r) {
+      const old = r.test.id ? getTest(r.test.id) : null, t = cleanTest(r.test, old);
+      if (JSON.stringify(t).length > 900000) fail('Суреттер тым көп. Бірнешеуін алып тастаңыз.');
+      if (!t.id) { do t.id = 't' + (100000 + Math.floor(env.rand() * 900000)); while (db.get('tests', t.id)); }
+      putTest(t); return { id: t.id };
+    },
+    setOpen(r) { const t = getTest(r.id); t.open = !!r.open; putTest(t); return {}; },
+    delTest(r) { db.list('tries', r.id + '|').forEach(t => db.del('tries', t.id)); db.del('tests', r.id); return {}; },
+    live(r) { const test = getTest(r.id); return { now: env.now(), test: test, list: db.list('tries', test.id + '|').map(t => brief(test, t)) }; },
+    attempt(r) { const t = getTry(r.aid), test = getTest(t.tid), b = brief(test, t); b.ans = t.ans; b.man = t.man; b.ev = t.ev; return { test: test, a: b, now: env.now() }; },
+    grade(r) {
+      const t = getTry(r.aid), test = getTest(t.tid), q = test.qs.filter(x => x.id === r.q)[0] || fail('Тапсырма табылмады.');
+      if (r.v === '' || r.v == null) delete t.man[q.id]; else t.man[q.id] = num(r.v, 0, q.p, 0);
+      putTry(t, test); return { a: brief(test, t) };
+    },
+    finish(r) { const t = getTry(r.aid); if (!t.sub) { t.sub = env.now(); t.why = 'teacher'; t.away = false; putTry(t, getTest(t.tid)); } return {}; },
+    reopen(r) { const t = getTry(r.aid); if (t.sub || env.now() > t.deadline) t.deadline = Math.max(t.deadline, env.now() + 600000); t.sub = 0; t.why = ''; t.late = 0; t.rejoin = true; t.forg = outs(t); putTry(t); return {}; },
+    extend(r) { const t = getTry(r.aid); if (t.sub) fail('Жұмыс тапсырылып қойған.'); t.deadline = Math.max(t.deadline, env.now()) + 300000; putTry(t); return {}; }
+  };
+  const READ = ['info', 'resume', 'tests', 'test', 'live', 'attempt'];
+  return {
+    score: score, auto: auto,
+    handle(r) {
+      let out;
+      if (r.do === 'login') out = { tk: env.login(String(r.pass || '')) };
+      else {
+        const own = o => Object.prototype.hasOwnProperty.call(o, r.do);
+        const f = own(pub) ? pub[r.do] : own(adm) ? adm[r.do] : fail('Белгісіз сұраныс.');
+        if (own(adm) && !env.isTeacher(r.tk)) fail('Мұғалім ретінде қайта кіріңіз.', 'auth');
+        out = READ.indexOf(r.do) >= 0 ? f(r) : env.lock(() => f(r));
+      }
+      out.ok = true; return out;
+    }
+  };
+}
+
+</script>
+<script>
+{
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const app = $('#app'), dlg = $('#dlg'), API = String(window.API_URL || '').trim(), DEMO = !API;
+const store = { get(k) { try { return JSON.parse(localStorage.getItem('bjb.' + k)); } catch { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem('bjb.' + k) : localStorage.setItem('bjb.' + k, JSON.stringify(v)); } catch {} } };
+const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
+const mmss = ms => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const dur = ms => ms < 60000 ? Math.round(ms / 1000) + ' с' : Math.floor(ms / 60000) + ' мин ' + Math.round(ms % 60000 / 1000) + ' с';
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let toastT; function toast(m) { $('.toast')?.remove(); const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = m; (dlg.open ? dlg : document.body).append(d); clearTimeout(toastT); toastT = setTimeout(() => d.remove(), 3800); }
+let leave = () => {};           // ағымдағы беттің таймерлерін тоқтатады
+function page(html) { leave(); leave = () => {}; if (dlg.open) dlg.close(); app.innerHTML = (DEMO ? '<div class="demo">Демо режим: деректер тек осы құрылғыда сақталады. Оқушылар мен жұмыстар үлгі ретінде берілген.</div>' : '') + html; scrollTo(0, 0); }
+function ask(html, onOpen) { dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); $$('[data-x]', dlg).forEach(b => b.onclick = () => dlg.close()); onOpen?.(dlg); }
+function sure(text, yes, fn, red) { ask(`<div class="stackv"><p>${esc(text)}</p><div class="row"><button class="${red ? 'red' : 'main'}" id="yes">${esc(yes)}</button><button data-x>Болдырмау</button></div></div>`, d => $('#yes', d).onclick = () => { d.close(); fn(); }); }
+async function run(btn, fn) { if (btn) btn.disabled = true; try { return await fn(); } catch (e) { if (e.code === 'auth') { sessionStorage.removeItem('bjb.tk'); tk = ''; login(); } toast(e.message); } finally { if (btn) btn.disabled = false; } }
+
+// ── Сервермен байланыс ──
+let tk = ''; try { tk = sessionStorage.getItem('bjb.tk') || ''; } catch {}
+const demo = DEMO && makeDemo();
+async function api(what, data = {}, tries = 4) {
+  const body = { ...data, do: what, tk };
+  for (let i = 0; ; i++) {
+    try {
+      let r;
+      if (DEMO) { await wait(60); try { r = demo.handle(JSON.parse(JSON.stringify(body))); } catch (e) { r = { ok: false, err: e.message, code: e.code }; } }
+      else { const f = await fetch(API, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout?.(35000) }); r = await f.json(); }
+      if (r.ok) return r;
+      const e = new Error(r.err); e.code = r.code || ''; e.known = true; throw e;
+    } catch (e) {
+      if (e.known && e.code !== 'busy' || i >= tries) { if (!e.known) e = Object.assign(new Error('Серверге қосыла алмадық. Интернетті тексеріңіз.'), { code: 'net' }); throw e; }
+      await wait(800 * 2 ** i + Math.random() * 1200);
+    }
+  }
+}
+
+// ── Басты бет ──
+function home() {
+  const m = location.hash.match(/^#t-(\d{6})$/), cont = store.get('try');
+  page(`<div class="hero"><div class="in"><div class="stackv"><h1>БЖБ мен ТЖБ-ны телефоннан тапсыр</h1><p>Мұғалім берген 6 таңбалы кодты енгіз. Аккаунт керек емес.</p></div>
+  <form class="sheet" id="f"><h2>Оқушы</h2>${cont ? '<button type="button" class="main" id="cont">Басталған жұмысты жалғастыру</button>' : ''}
+  <label>Жұмыс коды<input id="code" class="code num" inputmode="numeric" maxlength="6" autocomplete="off" value="${m ? m[1] : ''}" placeholder="000000"></label>
+  <button class="main">Жұмысты табу</button>${DEMO ? '<p class="mut">Үлгі жұмыстың коды: <b class="num">209209</b></p>' : ''}</form></div></div>
+  <div class="wrap"><div class="row sp"><div><h2>Мұғалім</h2><p class="mut">Жұмыс құрастыру, бақылау, тексеру</p></div><button id="tch">Мұғалім бөліміне кіру</button></div></div>`);
+  $('#tch').onclick = () => tk || DEMO ? works() : login();
+  $('#cont')?.addEventListener('click', e => run(e.target, () => resume(cont)));
+  $('#f').onsubmit = e => { e.preventDefault(); const code = $('#code').value.replace(/\D/g, ''); if (code.length !== 6) return toast('Код 6 саннан тұрады.'); run(e.submitter, async () => intro(code, await api('info', { code }, 2))); };
+}
+function intro(code, t) {
+  const me = store.get('me') || {};
+  page(`<div class="wrap narrow stackv"><p class="kind">${esc(t.kind)}${t.subject ? ' · ' + esc(t.subject) : ''}</p><h1>${esc(t.title)}</h1>
+  <div class="figs num"><div><p class="big">${t.min} мин</p><p class="mut">уақыт</p></div><div><p class="big">${t.n}</p><p class="mut">тапсырма</p></div><div><p class="big">${t.max}</p><p class="mut">балл</p></div></div>
+  <div class="note"><h3>Бастамас бұрын оқы</h3><p>Жұмыс кезінде басқа қосымшаға, вкладкаға немесе интернетке шықсаң, мұғалімге бірден белгі барады: қай тапсырмада және қанша уақытқа шыққаның жазылады.${t.limit ? ` <b>${t.limit} рет шықсаң, жұмыс автоматты түрде тапсырылады.</b>` : ''}</p><p>Көшіру мен қою өшірілген. Камера мен микрофон қосылмайды. Хабарландыруларды өшіріп қой.</p></div>
+  <form id="f" class="stackv"><label>Тегі, аты<input id="name" autocomplete="name" maxlength="80" value="${esc(me.name)}"></label><label>Сынып<input id="cls" maxlength="20" placeholder="Мысалы, 6А" value="${esc(me.cls)}"></label>
+  <label class="chk"><input type="checkbox" id="agree"> Ережемен таныстым</label>
+  <div class="row"><button class="main">Жұмысты бастау</button><button type="button" id="back">Артқа</button></div>${t.open ? '' : '<p class="redt">Мұғалім бұл жұмысты әзірге жауып қойған.</p>'}</form></div>`);
+  $('#back').onclick = home;
+  $('#f').onsubmit = e => {
+    e.preventDefault(); if (!$('#agree').checked) return toast('Ережемен танысқаныңды белгіле.');
+    const name = $('#name').value, cls = $('#cls').value;
+    if (t.fs) goFull();
+    run(e.submitter, async () => { try { const r = await api('start', { code, name, cls }); store.set('me', { name, cls }); store.set('try', { aid: r.aid, token: r.token }); exam(r); } catch (x) { noFull(); throw x; } });
+  };
+}
+const goFull = () => { try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch(() => {}); } catch {} };
+const noFull = () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+async function resume(c) {
+  try { const r = await api('resume', c); r.sub ? finished(r, r.result) : exam(r, true); }
+  catch (e) { if (e.code === 'gone' || e.known) { store.set('try', null); store.set('st', null); home(); } throw e; }
+}
+
+// ── Жұмысты орындау және прокторинг ──
+function exam(d, again) {
+  const off = d.now - Date.now(), now = () => Date.now() + off, since = () => now() - d.start;
+  const loc = store.get('st'), st = loc && loc.aid === d.aid && loc.s.seq > d.st.seq ? loc.s : d.st;
+  st.ans ||= {}; st.t ||= {}; st.done ||= {}; st.ev ||= []; st.away = false;
+  let cur = Math.min(st.cur || 0, d.qs.length - 1), dl = d.deadline, dirty = false, sending = false, ended = false, tick0 = Date.now(), lastSend = Date.now(), open = null, blurT = 0, offline = false, lock = null;
+  const has = q => { const a = st.ans[q.id]; return Array.isArray(a) ? a.some(x => x !== '' && x != null) : a != null && a !== ''; };
+  const keep = () => { st.cur = cur; store.set('st', { aid: d.aid, s: st }); };
+  const touch = () => { st.seq++; dirty = true; keep(); };
+  function log(y) { const e = { id: uid().slice(0, 12), y, at: Math.round(since()), d: 0, q: d.qs[cur].id }; st.ev.push(e); if (st.ev.length > 200) st.ev.shift(); touch(); return e; }
+  // Мұғалім тапсырмалардың бастапқы ретін көреді
+  const wire = () => ({ aid: d.aid, token: d.token, st: { ...st, cur } });
+  async function send(submit) {
+    if (sending && !submit || ended && !submit) return; sending = true; dirty = false; lastSend = Date.now();
+    try {
+      const r = await api('save', { ...wire(), submit }, submit ? 7 : 2); offline = false; dl = r.deadline;
+      if (r.sub) { ended = true; stop(); store.set('try', null); store.set('st', null); noFull(); finished(d, r.result, r.why); }
+      return true;
+    } catch (e) {
+      dirty = true;
+      if (e.code === 'gone') { ended = true; stop(); store.set('try', null); noFull(); page(`<div class="wrap narrow stackv"><h1>Жұмыс басқа құрылғыда ашылды</h1><p>${esc(e.message)}</p></div>`); return; }
+      offline = true; if (submit) throw e;
+    } finally { sending = false; paintNet(); }
+  }
+  function beacon() { if (!DEMO) { try { navigator.sendBeacon(API, JSON.stringify({ ...wire(), do: 'save' })); } catch {} } else send(); }
+  const awake = async () => { try { lock = await navigator.wakeLock?.request('screen'); } catch {} };
+
+  page(`<div class="exam"><div class="wm" aria-hidden="true">${(esc(d.name + ' ' + d.cls) + ' &nbsp; ').repeat(150)}</div>
+  <div class="bar" id="bar"><div class="row sp" style="max-width:720px;margin:auto"><div><div class="time num" id="time"></div><div id="net" style="font-size:14px"></div></div><button id="fin">Тапсыру</button></div></div>
+  <div class="wrap narrow stackv"><div class="dots" id="dots"></div><div id="warn"></div><div id="qq" class="stackv"></div><div class="row sp"><button id="prev">Алдыңғы</button><button class="main" id="next">Келесі</button></div></div></div>`);
+  const root = $('.exam');
+  function paintNet() { const n = $('#net'); if (n) n.textContent = offline ? 'Интернет жоқ. Жауаптар телефонда сақтаулы' : d.name + ', ' + d.cls; }
+  function dots() {
+    $('#dots').innerHTML = d.qs.map((q, i) => `<button data-i="${i}" class="${has(q) ? 'has ' : ''}${i === cur ? 'on' : ''}" aria-label="${i + 1}-тапсырма">${i + 1}</button>`).join('');
+    $$('#dots button').forEach(b => b.onclick = () => go(+b.dataset.i));
+  }
+  const spend = () => { const n = Date.now(); if (!document.hidden && !open) { const q = d.qs[cur].id; st.t[q] = (st.t[q] || 0) + n - tick0; } tick0 = n; };
+  function go(i) { if (i < 0 || i >= d.qs.length) return; spend(); cur = i; touch(); show(); send(); scrollTo(0, 0); }
+  function set(q, v) { st.ans[q.id] = v; st.done[q.id] = Math.round(since()); touch(); const b = $$('#dots button')[cur]; b?.classList.toggle('has', has(q)); }
+  function show() {
+    const q = d.qs[cur], a = st.ans[q.id]; let h = '';
+    if (q.k === 'one' || q.k === 'multi') h = q.o.map(([i, t]) => `<label class="opt"><input type="${q.k === 'one' ? 'radio' : 'checkbox'}" name="o" value="${i}" ${(q.k === 'one' ? a === i : (a || []).includes(i)) ? 'checked' : ''}><span>${esc(t)}</span></label>`).join('');
+    if (q.k === 'match') h = q.l.map((l, i) => `<label>${esc(l)}<select data-i="${i}"><option value="">Таңда</option>${q.r.map(r => `<option ${a?.[i] === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>`).join('');
+    if (q.k === 'short') h = `<input id="txt" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="300" aria-label="Жауап" placeholder="Жауабыңды жаз" value="${esc(a)}">`;
+    if (q.k === 'open') h = `<textarea id="txt" rows="8" maxlength="4000" spellcheck="false" aria-label="Жауап" placeholder="Жауабыңды толық жаз">${esc(a)}</textarea>`;
+    $('#qq').innerHTML = `<p class="mut">${cur + 1}-тапсырма, ${q.p} балл${q.k === 'multi' ? '. Бірнеше жауап дұрыс' : ''}</p><p class="q">${esc(q.text)}</p>${q.img ? `<img class="pic" alt="Тапсырма суреті" src="${esc(q.img)}">` : ''}<div class="stackv">${h}</div>`;
+    $$('#qq [name=o]').forEach(x => x.onchange = () => set(q, q.k === 'one' ? +x.value : $$('#qq [name=o]:checked').map(y => +y.value)));
+    $$('#qq select').forEach(x => x.onchange = () => set(q, $$('#qq select').map(y => y.value)));
+    const t = $('#txt'); if (t) t.oninput = () => set(q, t.value);
+    $('#prev').disabled = !cur; $('#next').textContent = cur === d.qs.length - 1 ? 'Аяқтау' : 'Келесі'; dots();
+  }
+  async function submit(why) {
+    spend(); touch(); ended = true;
+    ask('<div class="stackv"><h2>Жұмыс жіберіліп жатыр</h2><p>Бетті жаппа.</p></div>');
+    try { await send(why); } catch (e) { ask(`<div class="stackv"><h2>Жұмыс жіберілмеді</h2><p>${esc(e.message)} Жауаптарың телефонда сақтаулы.</p><button class="main" id="re">Қайта жіберу</button></div>`, x => $('#re', x).onclick = () => submit(why)); }
+  }
+  const finish = () => { const miss = d.qs.map((q, i) => has(q) ? 0 : i + 1).filter(Boolean); sure(miss.length ? `Жауап берілмеген тапсырмалар: ${miss.join(', ')}. Сонда да тапсырасың ба?` : 'Барлық тапсырмаға жауап бердің. Тапсырған соң өзгерту мүмкін емес.', 'Тапсыру', () => submit('self')); };
+  $('#fin').onclick = finish; $('#prev').onclick = () => go(cur - 1); $('#next').onclick = () => cur === d.qs.length - 1 ? finish() : go(cur + 1);
+  dlg.oncancel = e => { if (ended) e.preventDefault(); };
+
+  function warn(ms, y) {
+    const n = st.ev.filter(e => e.y === 'leave' || e.y === 'blur').length - (d.forg || 0), left = d.test.limit - n;
+    ask(`<div class="stackv"><h2 class="redt">${y === 'fs' ? 'Толық экраннан шықтың' : 'Жұмыс бетінен шықтың'}</h2><p>Мұғалімге белгі жіберілді${ms ? ': ' + dur(ms) : ''}.</p>${y !== 'fs' && d.test.limit ? `<p><b>${left > 0 ? `Тағы ${left} рет шықсаң, жұмыс автоматты түрде тапсырылады.` : 'Рұқсат етілген шек бітті.'}</b></p>` : ''}<button class="main" id="ret">Жұмысқа оралу</button></div>`, x => $('#ret', x).onclick = () => { x.close(); if (d.test.fs) goFull(); });
+    navigator.vibrate?.(200);
+  }
+  function out(y) { if (open || ended) return; spend(); open = log(y); open.t0 = Date.now(); st.away = true; touch(); y === 'leave' ? beacon() : send(); }
+  function back() {
+    clearTimeout(blurT); blurT = 0; if (!open || ended) return;
+    const e = open; e.d = Math.max(1, Date.now() - e.t0); delete e.t0; open = null; st.away = false; tick0 = Date.now(); touch(); awake();
+    const n = st.ev.filter(x => x.y === 'leave' || x.y === 'blur').length - (d.forg || 0);
+    if (d.test.limit && n >= d.test.limit) return submit('limit');
+    warn(e.d, e.y); send();
+  }
+  const born = Date.now();
+  const on = [
+    [document, 'visibilitychange', () => { if (document.hidden) { clearTimeout(blurT); out('leave'); } else back(); }],
+    [window, 'pagehide', () => out('leave')], [window, 'pageshow', () => { if (!document.hidden) back(); }],
+    [window, 'blur', () => { if (Date.now() - born > 2500 && !open) { clearTimeout(blurT); blurT = setTimeout(() => { if (!document.hasFocus() && document.activeElement?.tagName !== 'SELECT') out('blur'); }, 1500); } }],
+    [window, 'focus', () => { if (!document.hidden) back(); }],
+    [document, 'fullscreenchange', () => { if (!document.fullscreenElement && !ended && !document.hidden && !open) { log('fs'); warn(0, 'fs'); send(); } }],
+    [root, 'copy', e => { e.preventDefault(); log('copy'); toast('Көшіру өшірілген. Мұғалімге белгі жіберілді.'); }],
+    [root, 'cut', e => e.preventDefault()],
+    [root, 'paste', e => { e.preventDefault(); log('paste'); toast('Мәтін қою өшірілген. Мұғалімге белгі жіберілді.'); }],
+    [root, 'drop', e => e.preventDefault()], [root, 'contextmenu', e => e.preventDefault()],
+    [window, 'online', () => send()]
+  ];
+  on.forEach(([t, n, f]) => t.addEventListener(n, f));
+  const gap = 35000 + Math.random() * 15000; let timeUp = false;
+  const iv = setInterval(() => {
+    if (ended) return; spend();
+    const left = dl - now(); $('#time').textContent = mmss(left); $('#bar').classList.toggle('low', left < 300000);
+    if (left <= 0) { if (!timeUp) { timeUp = true; submit('time'); } return; }
+    if (!document.hidden && !sending && (dirty && Date.now() - lastSend > 12000 || Date.now() - lastSend > gap)) { keep(); send(); }
+  }, 500);
+  function stop() { clearInterval(iv); clearTimeout(blurT); on.forEach(([t, n, f]) => t.removeEventListener(n, f)); lock?.release?.().catch(() => {}); dlg.oncancel = null; leave = () => {}; }
+  leave = stop;
+  show(); paintNet(); awake();
+  if (again) { // бет жабылып қайта ашылды
+    const e = st.ev[st.ev.length - 1];
+    if (e && e.y === 'leave' && !e.d) { e.d = Math.max(1, Math.round(since() - e.at)); delete e.t0; touch(); warn(e.d, 'leave'); } else { log('reload'); }
+    const n = st.ev.filter(x => x.y === 'leave' || x.y === 'blur').length - (d.forg || 0);
+    d.test.limit && n >= d.test.limit ? submit('limit') : send();
+  }
+}
+function finished(d, r, why) {
+  page(`<div class="hero"><div class="in"><div class="stackv"><h1>Жұмыс қабылданды</h1><p>${esc(d.name)}, ${esc(d.cls)}. ${esc(d.test.kind)}: ${esc(d.test.title)}</p>${why === 'limit' ? '<p><b>Беттен шығу шегі бітті, сондықтан жұмыс автоматты түрде тапсырылды.</b></p>' : why === 'time' ? '<p>Уақыт бітті, жауаптарың сақталып жіберілді.</p>' : ''}</div>
+  <div class="sheet">${r && r.max ? `<p class="big num">${r.sum} / ${r.max} балл</p>${r.wait ? `<p>Мұғалім әлі ${r.wait} тапсырманы тексереді.</p>` : ''}` : '<p>Нәтижені мұғалім тексерген соң айтады.</p>'}<button class="main" id="h">Басты бет</button></div></div></div>`);
+  store.set('try', null); $('#h').onclick = home;
+}
+
+// ── Мұғалім: кіру, жұмыстар тізімі ──
+function login() {
+  page(`<div class="wrap narrow"><form class="stackv" id="f"><h1>Мұғалім бөлімі</h1><label>Құпиясөз<input id="pw" type="password" autocomplete="current-password"></label><div class="row"><button class="main">Кіру</button><button type="button" id="back">Артқа</button></div></form></div>`);
+  $('#back').onclick = home;
+  $('#f').onsubmit = e => { e.preventDefault(); run(e.submitter, async () => { tk = (await api('login', { pass: $('#pw').value }, 2)).tk; try { sessionStorage.setItem('bjb.tk', tk); } catch {} works(); }); };
+}
+async function works() {
+  if (DEMO) tk = 'demo';
+  page('<div class="wrap"><p class="mut">Жүктеліп жатыр</p></div>');
+  await run(null, async () => {
+    const { list } = await api('tests');
+    page(`<div class="wrap stackv"><div class="row sp"><h1>Жұмыстар</h1><div class="row"><button class="main" id="new">Жаңа жұмыс</button><button id="exit">Шығу</button></div></div>
+    <div class="works">${list.map(t => `<div data-id="${esc(t.id)}"><div class="row sp"><div><p><span class="kind">${esc(t.kind)}</span> <span class="mut">${esc([t.subject, t.cls].filter(Boolean).join(', '))}</span></p><h2>${esc(t.title)}</h2><p class="mut num">${t.n} тапсырма, ${t.max} балл, ${t.min} мин. Тапсырғандар мен орындап жатқандар: ${t.tries}</p></div><div><p class="big num">${esc(t.id.slice(1))}</p><p class="${t.open ? 'okt' : 'mut'}">${t.open ? 'Ашық' : 'Жабық'}</p></div></div>
+    <div class="row"><button class="main" data-a="live">Бақылау</button><button data-a="open">${t.open ? 'Жабу' : 'Ашу'}</button><button data-a="link">Сілтеме</button><button data-a="edit">Өзгерту</button><button data-a="copy">Көшірме</button><button class="red" data-a="del">Өшіру</button></div></div>`).join('') || '<div><p>Әзірге жұмыс жоқ. «Жаңа жұмыс» түймесін басып, алғашқы БЖБ-ны құрастырыңыз.</p></div>'}</div></div>`);
+    $('#new').onclick = () => editor(null); $('#exit').onclick = () => { tk = ''; try { sessionStorage.removeItem('bjb.tk'); } catch {} home(); };
+    $$('.works [data-a]').forEach(b => b.onclick = () => {
+      const t = list.find(x => x.id === b.closest('[data-id]').dataset.id), a = b.dataset.a;
+      if (a === 'live') live(t.id);
+      if (a === 'open') run(b, async () => { await api('setOpen', { id: t.id, open: !t.open }); works(); });
+      if (a === 'link') share(t);
+      if (a === 'edit' || a === 'copy') run(b, async () => { const { test } = await api('test', { id: t.id }); if (a === 'copy') { test.id = ''; test.title += ' (2-нұсқа)'; } editor(test); });
+      if (a === 'del') sure(`«${t.title}» жұмысы және ${t.tries} оқушының нәтижесі біржола өшеді.`, 'Өшіру', () => run(b, async () => { await api('delTest', { id: t.id }); works(); }), true);
+    });
+  });
+}
+function copyText(s, m) { navigator.clipboard?.writeText(s).then(() => toast(m), () => showCopy(s)) ?? showCopy(s); }
+function showCopy(s) { ask(`<div class="stackv"><p>Мәтінді белгілеп, көшіріп алыңыз.</p><textarea rows="8" readonly>${esc(s)}</textarea><button data-x>Жабу</button></div>`, d => $('textarea', d).select()); }
+function share(t) {
+  const code = t.id.slice(1), url = location.href.split('#')[0] + '#t-' + code;
+  ask(`<div class="stackv"><h2>Оқушыларға жіберу</h2><p class="code num">${esc(code)}</p>${DEMO ? '<p class="note red">Бұл демо. Оқушыларға жіберетін сілтеме платформа серверге қосылғанда пайда болады.</p>' : `<p style="overflow-wrap:anywhere">${esc(url)}</p><button class="main" id="cp">Сілтеме мен кодты көшіру</button>`}${t.open ? '' : '<p class="redt">Жұмыс әзірге жабық. Оқушылар бастай алуы үшін «Ашу» түймесін басыңыз.</p>'}<button data-x>Жабу</button></div>`, d => { const c = $('#cp', d); if (c) c.onclick = () => copyText(`${t.kind}: ${t.title}\nУақыты: ${t.min} минут\nКод: ${code}\n${url}`, 'Көшірілді'); });
+}
+
+// ── Мұғалім: құрастыру ──
+const KINDS = { one: 'Бір дұрыс жауап', multi: 'Бірнеше дұрыс жауап', match: 'Сәйкестендіру', short: 'Қысқа жауап', open: 'Толық жауап (өзіңіз тексересіз)' };
+const blank = k => ({ id: uid().slice(0, 8), k, text: '', p: k === 'open' ? 3 : 1, o: ['', '', '', ''], c: [], m: [['', ''], ['', ''], ['', '']], a: '', crit: '', img: '' });
+function editor(test) {
+  const key = 'draft.' + (test?.id || 'new'), saved = test && !test.id ? null : store.get(key);
+  let d = saved || test || { id: '', kind: 'БЖБ', title: '', subject: '', cls: '', min: 40, limit: 0, shuf: true, fs: true, show: false, qs: [blank('one')] };
+  d.qs = d.qs.map(q => ({ ...blank(q.k), ...q }));
+  const keep = () => store.set(key, d);
+  function draw() {
+    const y = scrollY;
+    page(`<div class="wrap narrow stackv"><div class="row sp"><h1>${d.id ? 'Жұмысты өзгерту' : 'Жаңа жұмыс'}</h1><button id="back">Артқа</button></div>${saved ? '<div class="note row sp"><span>Сақталмаған нұсқа қалпына келтірілді.</span><button id="drop">Одан бас тарту</button></div>' : ''}
+    <div class="two"><label>Түрі<select data-f="kind"><option ${d.kind === 'БЖБ' ? 'selected' : ''}>БЖБ</option><option ${d.kind === 'ТЖБ' ? 'selected' : ''}>ТЖБ</option></select></label><label>Уақыт, минут<input data-f="min" type="number" inputmode="numeric" min="1" max="240" value="${esc(d.min)}"></label></div>
+    <label>Тақырыбы<input data-f="title" maxlength="200" value="${esc(d.title)}" placeholder="Мысалы, 2-тоқсан бойынша ТЖБ"></label>
+    <div class="two"><label>Пән<input data-f="subject" value="${esc(d.subject)}"></label><label>Сынып<input data-f="cls" value="${esc(d.cls)}" placeholder="6А, 6Б"></label></div>
+    <div><label class="chk"><input type="checkbox" data-f="shuf" ${d.shuf ? 'checked' : ''}> Сұрақтар мен нұсқаларды араластыру</label><label class="chk"><input type="checkbox" data-f="fs" ${d.fs ? 'checked' : ''}> Толық экранда орындау (iPhone-да жұмыс істемейді)</label><label class="chk"><input type="checkbox" data-f="show" ${d.show ? 'checked' : ''}> Тапсырған соң оқушыға балын көрсету</label></div>
+    <label>Неше рет беттен шықса, жұмыс автоматты тапсырылады<input data-f="limit" type="number" inputmode="numeric" min="0" max="20" value="${esc(d.limit)}"><span class="mut">0 болса, тек белгі беріледі. Қоңырау да шығу болып саналады, сондықтан 3-тен кем қоймаңыз.</span></label>
+    <div class="row sp"><h2>Тапсырмалар: ${d.qs.length}, ${d.qs.reduce((s, q) => s + (+q.p || 0), 0)} балл</h2><button id="bulk">Мәтіннен қосу</button></div>
+    ${d.qs.map((q, i) => `<div class="qe" data-i="${i}"><div class="row sp"><h3>${i + 1}-тапсырма</h3><div class="row"><button data-m="up" aria-label="Жоғары" ${i ? '' : 'disabled'}>↑</button><button data-m="dn" aria-label="Төмен" ${i < d.qs.length - 1 ? '' : 'disabled'}>↓</button><button class="red" data-m="rm">Өшіру</button></div></div>
+      <div class="two"><label>Түрі<select data-k>${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${k === q.k ? 'selected' : ''}>${v}</option>`).join('')}</select></label><label>Балл<input data-q="p" type="number" inputmode="numeric" min="1" max="100" value="${esc(q.p)}"></label></div>
+      <label>Сұрақ<textarea data-q="text">${esc(q.text)}</textarea></label>${q.img ? `<img class="pic" alt="" src="${esc(q.img)}"><button data-m="noimg">Суретті алып тастау</button>` : '<label>Сурет немесе карта (міндетті емес)<input type="file" accept="image/*" data-img></label>'}
+      ${q.k === 'one' || q.k === 'multi' ? `<div class="stackv"><p class="mut">Дұрыс жауапты сол жақтан белгілеңіз.</p>${q.o.map((o, j) => `<div class="line"><input type="${q.k === 'one' ? 'radio' : 'checkbox'}" name="c${i}" data-c="${j}" aria-label="Дұрыс жауап" ${q.c.includes(j) ? 'checked' : ''}><input data-o="${j}" aria-label="${j + 1}-нұсқа" value="${esc(o)}" placeholder="${j + 1}-нұсқа"></div>`).join('')}${q.o.length < 8 ? '<button data-m="opt">Нұсқа қосу</button>' : ''}</div>` : ''}
+      ${q.k === 'match' ? `<div class="stackv">${q.m.map((m, j) => `<div class="line"><input data-l="${j}" aria-label="Сол жағы" value="${esc(m[0])}" placeholder="Сол жағы"><input data-r="${j}" aria-label="Дұрыс жұбы" value="${esc(m[1])}" placeholder="Дұрыс жұбы"></div>`).join('')}<button data-m="pair">Жұп қосу</button></div>` : ''}
+      ${q.k === 'short' ? `<label>Дұрыс жауап<input data-q="a" value="${esc(q.a)}" placeholder="751 | 751 жыл | 751 жылы"><span class="mut">Бірнеше нұсқа болса, | таңбасымен бөліңіз.</span></label>` : ''}
+      ${q.k === 'open' ? `<label>Дескрипторлар (тек сізге көрінеді)<textarea data-q="crit">${esc(q.crit)}</textarea></label>` : ''}</div>`).join('')}
+    <button id="add">Тапсырма қосу</button><button class="main" id="save">Жұмысты сақтау</button></div>`);
+    scrollTo(0, y);
+    $('#back').onclick = works; $('#drop')?.addEventListener('click', () => { store.set(key, null); editor(test); });
+    $$('[data-f]').forEach(x => x.oninput = () => { d[x.dataset.f] = x.type === 'checkbox' ? x.checked : x.value; keep(); });
+    $$('.qe').forEach(box => {
+      const i = +box.dataset.i, q = d.qs[i], re = () => { keep(); draw(); };
+      $$('[data-q]', box).forEach(x => x.oninput = () => { q[x.dataset.q] = x.value; keep(); });
+      $('[data-k]', box).onchange = e => { q.k = e.target.value; if (q.k === 'one') q.c = q.c.slice(0, 1); re(); };
+      $$('[data-o]', box).forEach(x => x.oninput = () => { q.o[+x.dataset.o] = x.value; keep(); });
+      $$('[data-c]', box).forEach(x => x.onchange = () => { q.c = $$('[data-c]:checked', box).map(y => +y.dataset.c); keep(); });
+      $$('[data-l]', box).forEach(x => x.oninput = () => { q.m[+x.dataset.l][0] = x.value; keep(); }); $$('[data-r]', box).forEach(x => x.oninput = () => { q.m[+x.dataset.r][1] = x.value; keep(); });
+      const f = $('[data-img]', box); if (f) f.onchange = () => run(null, async () => { q.img = await shrink(f.files[0]); re(); });
+      $$('[data-m]', box).forEach(b => b.onclick = () => { const m = b.dataset.m, s = d.qs; if (m === 'up') [s[i - 1], s[i]] = [s[i], s[i - 1]]; if (m === 'dn') [s[i + 1], s[i]] = [s[i], s[i + 1]]; if (m === 'rm') s.splice(i, 1); if (m === 'opt') q.o.push(''); if (m === 'pair') q.m.push(['', '']); if (m === 'noimg') q.img = ''; re(); });
+    });
+    $('#add').onclick = () => { d.qs.push(blank(d.qs[d.qs.length - 1]?.k || 'one')); keep(); draw(); $$('.qe').pop().scrollIntoView(); };
+    $('#bulk').onclick = bulk;
+    $('#save').onclick = e => run(e.target, async () => { await api('saveTest', { test: d }); store.set(key, null); toast('Сақталды'); works(); });
+  }
+  function bulk() {
+    ask(`<div class="stackv"><h2>Мәтіннен қосу</h2><p>Дайын тапсырмаларды қойыңыз. Дұрыс нұсқаның алдына * белгісін қойыңыз не астына «Жауап: B» деп жазыңыз. Нұсқасы да, жауабы да жоқ сұрақ толық жауапқа айналады.</p><textarea id="bt" rows="12" placeholder="1. Атлах шайқасы қай жылы болды? (1 балл)\n*A) 751\nB) 552\nC) 704\n\n2. Астанасы қай қала? (1 балл)\nЖауап: Суяб\n\n3. Сәйкестендіріңіз (2 балл)\nӘл-Фараби = Екінші ұстаз\nЖүсіп Баласағұн = Құтты білік"></textarea><div class="row"><button class="main" id="go">Қосу</button><button data-x>Болдырмау</button></div></div>`, x => $('#go', x).onclick = () => {
+      const qs = parseText($('#bt', x).value); if (!qs.length) return toast('Сұрақ табылмады. Әр сұрақ «1.» түрінде нөмірленуі керек.');
+      d.qs = d.qs.filter(q => q.text.trim()).concat(qs); keep(); x.close(); draw();
+      const bad = qs.filter(q => (q.k === 'one' || q.k === 'multi') && !q.c.length).length; toast(`${qs.length} тапсырма қосылды.${bad ? ` ${bad} сұрақта дұрыс жауапты өзіңіз белгілеңіз.` : ''}`);
+    });
+  }
+  draw();
+}
+function parseText(s) {
+  const lat = c => ({ 'А': 'A', 'В': 'B', 'С': 'C', 'Е': 'E' })[c.toUpperCase()] || c.toUpperCase(), out = []; let q = null;
+  const OPT = /^([*+]?)\s*([A-HА-ЕҒС])\s*[).]\s*(.+)$/i;
+  s.replace(/\r/g, '').split('\n').flatMap(l => OPT.test(l.trim()) ? l.trim().replace(/\s+([*+]?\s*[A-HА-ЕҒС]\))/g, '\n$1').split('\n') : [l.trim()]).forEach(l => {
+    if (!l) return; let m;
+    if (m = l.match(/^\d{1,2}\s*[.)]\s*(.+)$/)) { q = { ...blank('open'), text: m[1], o: [], m: [], L: [] }; const b = m[1].match(/\(?\[?(\d{1,2})\s*балл\]?\)?/i); if (b) { q.p = +b[1]; q.text = m[1].replace(b[0], '').trim(); } else q.p = 1; out.push(q); }
+    else if (!q) return;
+    else if (m = l.match(/^жауа(?:п|бы)\s*[:\-–]\s*(.+)$/i)) q.ans = m[1].trim();
+    else if (m = l.match(OPT)) { if (m[1]) q.c.push(q.o.length); q.L.push(lat(m[2])); q.o.push(m[3].trim()); }
+    else if (!q.o.length && (m = l.match(/^(.+?)\s+=\s+(.+)$/))) q.m.push([m[1], m[2]]);
+    else if (q.o.length) q.o[q.o.length - 1] += ' ' + l; else q.text += '\n' + l;
+  });
+  return out.map(({ L, ans, ...q }) => {
+    if (q.o.length > 1) { if (ans) { const ls = ans.split(/[\s,;]+/).map(x => lat(x.replace(/[).]/g, ''))); L.forEach((x, i) => { if (ls.includes(x) && !q.c.includes(i)) q.c.push(i); }); } q.k = q.c.length > 1 ? 'multi' : 'one'; }
+    else if (q.m.length > 1) q.k = 'match'; else if (ans) { q.k = 'short'; q.a = ans; }
+    if (!q.o.length) q.o = ['', '', '', '']; if (!q.m.length) q.m = [['', ''], ['', ''], ['', '']]; return q;
+  });
+}
+async function shrink(f) {
+  if (!f) return ''; let b; try { b = await createImageBitmap(f); } catch { throw new Error('Бұл суретті ашу мүмкін болмады. JPG немесе PNG таңдаңыз.'); }
+  let w = 1000, u;
+  for (const k of [.7, .55, .45, .4, .35, .3]) { const s = Math.min(1, w / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = b.width * s; c.height = b.height * s; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height); u = c.toDataURL('image/jpeg', k); if (u.length < 85000) break; w *= .85; }
+  return u;
+}
+
+// ── Мұғалім: бақылау ──
+const EV = { leave: 'Беттен шықты', blur: 'Басқа терезеге ауысты', fs: 'Толық экраннан шықты', copy: 'Көшірмек болды', paste: 'Мәтін қоймақ болды', reload: 'Бетті қайта ашты' };
+const status = (a, now) => a.sub ? (a.why === 'limit' ? 'Шек бітіп, автоматты тапсырылды' : a.why === 'time' ? 'Уақыты бітіп тапсырылды' : a.why === 'teacher' ? 'Мұғалім аяқтады' : 'Тапсырды') : a.away ? 'Қазір беттен тыс' : a.over ? 'Уақыты бітті, тапсырмады' : now - a.seen > 120000 ? 'Байланыс жоқ' : 'Орындап жатыр';
+function live(id) {
+  let last = {}, sound = false, first = true, data, sort = 'sig', ctx;
+  page(`<div class="wrap stackv"><div class="row sp"><button id="back">Артқа</button><div class="row"><label class="chk"><input type="checkbox" id="snd"> Дыбыспен белгі беру</label></div></div><div id="top" class="stackv"></div>
+  <div class="row sp"><label class="row">Реті <select id="srt" style="width:auto;margin:0"><option value="sig">Белгісі көбі алдымен</option><option value="name">Аты бойынша</option><option value="sum">Балы бойынша</option></select></label><button id="tsv">Кестені көшіру</button></div><div id="pups"></div><div id="ana" class="stackv"></div></div>`);
+  $('#back').onclick = works; $('#srt').onchange = e => { sort = e.target.value; draw(); };
+  $('#snd').onchange = e => { sound = e.target.checked; if (sound) { ctx ||= new AudioContext(); beep(); } };
+  const beep = () => { try { const o = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = .15; o.frequency.value = 880; o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + .25); } catch {} };
+  $('#tsv').onclick = () => { if (!data) return; const t = data.test, clean = v => { v = String(v ?? '').replace(/[\t\n]/g, ' '); return /^[=+\-@]/.test(v) ? "'" + v : v; };
+    const n2 = v => String(Math.round(v / 6000) / 10).replace('.', ',');
+    const rows = [['Оқушы', 'Сынып', 'Күйі', 'Балл', 'Макс. балл', '%', 'Жалпы уақыт, мин', 'Беттен шығу саны', 'Беттен тыс, с', ...t.qs.flatMap((q, i) => [`${i + 1}-тапс. балл`, `${i + 1}-тапс. уақыты, мин`])], ...data.list.map(a => [a.name, a.cls, status(a, data.now), a.sum, a.max, Math.round(a.sum / a.max * 100), a.sub ? n2(a.sub - a.start) : '', a.outs, Math.round(a.awayMs / 1000), ...t.qs.flatMap(q => [a.pts[q.id] ?? 'тексерілмеген', n2(a.t[q.id] || 0)])])];
+    copyText(rows.map(r => r.map(clean).join('\t')).join('\n'), 'Көшірілді. Excel немесе Google кестеге қойыңыз.'); };
+  function draw() {
+    const { test: t, list, now } = data, done = list.filter(a => a.sub), avg = done.length ? Math.round(done.reduce((s, a) => s + a.sum / a.max, 0) / done.length * 100) : null, awayN = list.filter(a => a.away).length;
+    $('#top').innerHTML = `<div><p class="kind">${esc(t.kind)}, код <span class="num">${esc(t.id.slice(1))}</span></p><h1>${esc(t.title)}</h1></div><div class="figs num"><div><p class="big">${list.length - done.length}</p><p class="mut">орындап жатыр</p></div><div><p class="big">${done.length}</p><p class="mut">тапсырды</p></div><div><p class="big ${awayN ? 'redt' : ''}">${awayN}</p><p class="mut">қазір беттен тыс</p></div><div><p class="big">${avg == null ? '–' : avg + '%'}</p><p class="mut">орташа нәтиже</p></div></div>`;
+    const s = [...list].sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name, 'kk') : sort === 'sum' ? b.sum - a.sum : b.away - a.away || b.outs - a.outs || b.sig - a.sig || a.name.localeCompare(b.name, 'kk'));
+    $('#pups').innerHTML = s.map(a => `<button class="pup ${a.away ? 'away' : ''}" data-a="${esc(a.id)}"><span><b>${esc(a.name)}</b>, ${esc(a.cls)}</span><b class="num">${a.sum} / ${a.max}${a.wait && a.sub ? ' <span class="mut">+ тексеру</span>' : ''}</b>
+    <span class="${a.away || a.why === 'limit' ? 'redt' : a.sub ? 'okt' : 'mut'}">${status(a, now)}${a.late ? `, ${dur(a.late)} кешікті` : ''}</span><span class="num mut">${a.sub ? dur(a.sub - a.start) : mmss(a.deadline - now) + ' қалды'}</span>
+    <span class="meter"><i style="width:${a.n / t.qs.length * 100}%"></i></span><span class="mut num">${a.n} / ${t.qs.length} жауап</span><span class="${a.outs ? 'redt' : 'mut'} num">${a.outs ? `${a.outs} рет шықты, ${dur(a.awayMs)}` : 'Шықпаған'}</span></button>`).join('') || '<p class="note">Әлі ешкім бастаған жоқ. Жұмысты ашып, оқушыларға кодты беріңіз.</p>';
+    $$('.pup').forEach(b => b.onclick = () => run(b, () => pupil(b.dataset.a)));
+    const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0, rows = t.qs.map((q, i) => ({ i, q, ms: mean(list.map(a => a.t[q.id]).filter(Boolean)), pc: mean(done.map(a => a.pts[q.id]).filter(v => v != null)) / q.p * 100 }));
+    const lev = [['Төмен (0–39%)', 0, 40], ['Орта (40–84%)', 40, 85], ['Жоғары (85–100%)', 85, 101]].map(([n, a, b]) => [n, done.filter(x => { const p = Math.round(x.sum / x.max * 100); return p >= a && p < b; }).length]);
+    $('#ana').innerHTML = done.length ? `<h2>Тапсырмалар бойынша талдау</h2><div class="scroll"><table class="num"><thead><tr><th>№</th><th>Орташа уақыт</th><th>Орындалуы</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r.i + 1}</td><td>${dur(r.ms)}</td><td><b>${Math.round(r.pc)}%</b><span class="meter" style="display:block"><i style="width:${r.pc}%"></i></span></td></tr>`).join('')}</tbody></table></div><div class="figs num">${lev.map(([n, c]) => `<div><p class="big">${c}</p><p class="mut">${n}</p></div>`).join('')}</div>` : '';
+  }
+  let busy = false;
+  async function poll() {
+    if (busy || document.hidden) return; busy = true;
+    try {
+      const r = await api('live', { id }, 1); if (!$('#pups')) return; data = r;
+      if (!first) { const n = r.list.filter(a => a.outs > (last[a.id] || 0)); if (n.length) { toast(n.map(a => a.name).join(', ') + ': беттен шықты'); if (sound) beep(); navigator.vibrate?.(300); } }
+      last = Object.fromEntries(r.list.map(a => [a.id, a.outs])); first = false; draw();
+    } catch (e) { if (e.code === 'auth') { tk = ''; login(); } toast(e.message); } finally { busy = false; }
+  }
+  poll(); const iv = setInterval(poll, DEMO ? 3000 : 8000); leave = () => clearInterval(iv);
+}
+function ansHtml(q, a) {
+  if (a == null || a === '' || Array.isArray(a) && !a.some(x => x !== '')) return '<span class="mut">Жауап жоқ</span>';
+  const mk = (t, ok) => `<span class="${ok ? 'okt' : 'redt'}">${esc(t)}${ok ? '' : ' (қате)'}</span>`;
+  if (q.k === 'one') return mk(q.o[a], q.c.includes(a)); if (q.k === 'multi') return a.map(x => mk(q.o[x], q.c.includes(x))).join('<br>');
+  if (q.k === 'match') return q.m.map((m, i) => `${esc(m[0])}: ${a[i] ? mk(a[i], a[i] === m[1]) : '<span class="mut">жауап жоқ</span>'}`).join('<br>'); return `<span style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(a)}</span>`;
+}
+const right = q => q.k === 'one' || q.k === 'multi' ? q.c.map(i => q.o[i]).join('; ') : q.k === 'short' ? q.a.split('|').map(x => x.trim()).join(' / ') : q.k === 'match' ? '' : q.crit;
+async function pupil(aid) {
+  const { test: t, a, now } = await api('attempt', { aid });
+  const redo = m => { toast(m); return pupil(aid); };
+  ask(`<div class="stackv"><div class="row sp"><h2>${esc(a.name)}, ${esc(a.cls)}</h2><button data-x>Жабу</button></div><p class="big num" id="tot">${a.sum} / ${a.max} балл</p><p class="mut">${status(a, now)}. Бастады: ${new Date(a.start).toLocaleTimeString('kk-KZ', { hour: '2-digit', minute: '2-digit' })}${a.sub ? `, жалпы ${dur(a.sub - a.start)}` : ''}</p>
+  <div class="row">${a.sub ? '<button data-d="reopen">Қайта ашу (+10 мин)</button>' : `<button data-d="extend">5 минут қосу</button><button data-d="finish">Жұмысты аяқтау</button>${a.rejoin ? '' : '<button data-d="reopen">Басқа телефоннан кіруге рұқсат</button>'}`}</div>
+  <h3>Белгілер</h3>${a.ev.length ? `<div class="note red num">${a.ev.map(e => `<p>${mmss(e.at)}${t.qs.findIndex(q => q.id === e.q) >= 0 ? `, ${t.qs.findIndex(q => q.id === e.q) + 1}-тапсырмада` : ''}: ${EV[e.y]}${e.d ? ', ' + dur(e.d) : !a.sub && (e.y === 'leave' || e.y === 'blur') ? ', әлі оралмады' : ''}</p>`).join('')}</div>` : '<p class="okt">Беттен шықпаған.</p>'}
+  <h3>Жауаптары</h3>${t.qs.map((q, i) => `<div class="qe"><p class="num mut">${i + 1}-тапсырма. Жұмсаған уақыты: <b>${a.t[q.id] ? dur(a.t[q.id]) : '0 с'}</b>${a.done[q.id] != null ? `. Бітірді: басталғаннан кейін ${dur(a.done[q.id])}` : ''}</p><p style="white-space:pre-wrap">${esc(q.text)}</p><div>${ansHtml(q, a.ans[q.id])}</div>${right(q) ? `<p class="mut" style="white-space:pre-wrap">${q.k === 'open' ? 'Дескриптор' : 'Дұрыс жауап'}: ${esc(right(q))}</p>` : ''}<label class="row">Балл <input type="number" inputmode="numeric" min="0" max="${q.p}" step="1" data-g="${esc(q.id)}" style="width:90px;margin:0" value="${a.pts[q.id] ?? ''}"> / ${q.p}${a.pts[q.id] == null ? ' <span class="redt">тексеру керек</span>' : ''}</label></div>`).join('')}<button data-x>Жабу</button></div>`, d => {
+    $$('[data-d]', d).forEach(b => b.onclick = () => run(b, async () => { await api(b.dataset.d, { aid }); await redo(b.dataset.d === 'reopen' ? 'Рұқсат берілді. Оқушы сол код, аты және сыныбымен қайта кірсін.' : 'Орындалды'); }));
+    $$('[data-g]', d).forEach(x => x.onchange = () => run(null, async () => { const r = await api('grade', { aid, q: x.dataset.g, v: x.value }); $('#tot', d).textContent = `${r.a.sum} / ${r.a.max} балл`; x.value = r.a.pts[x.dataset.g] ?? ''; $('.redt', x.parentNode)?.remove(); toast('Балл сақталды'); }));
+  });
+}
+
+// ── Демо сервер (тек браузерде) ──
+function makeDemo() {
+  const S = store.get('demo2') || { tests: {}, tries: {} }, flush = () => store.set('demo2', S), copy = x => x ? JSON.parse(JSON.stringify(x)) : null;
+  const db = { get: (c, i) => copy(S[c][i]), put(c, i, o) { S[c][i] = copy(o); flush(); }, del(c, i) { delete S[c][i]; flush(); }, keys: c => Object.values(S[c]).map(x => x.key || x.id), list: (c, p) => copy(Object.values(S[c]).filter(x => !p || String(x.key).startsWith(p))), find: (c, k) => copy(Object.values(S[c]).find(x => x.key === k)) };
+  const core = makeCore(db, { now: Date.now, uid, rand: Math.random, login: () => 'demo', isTeacher: () => true, lock: f => f() });
+  const now = Date.now();
+  if (!S.at) { S.tests.t209209 = { id: 't209209', at: now, open: true, kind: 'БЖБ', title: 'Түрік қағанаты және ортағасырлық мәдениет', subject: 'Қазақстан тарихы', cls: '6-сынып', min: 25, limit: 3, shuf: false, fs: true, show: true, qs: [
+    { id: 'q1', k: 'one', p: 1, img: '', crit: '', text: 'Түрік қағанатының негізін қалаған қаған кім?', o: ['Бумын қаған', 'Мұқан қаған', 'Білге қаған', 'Сұлұқ қаған'], c: [0] },
+    { id: 'q2', k: 'one', p: 1, img: '', crit: '', text: 'Түрік қағанаты қай жылы құрылды?', o: ['704 жылы', '552 жылы', '751 жылы', '840 жылы'], c: [1] },
+    { id: 'q3', k: 'multi', p: 3, img: '', crit: '', text: 'Қазақстан аумағындағы ортағасырлық қалаларды белгіле.', o: ['Отырар', 'Самарқан', 'Тараз', 'Испиджаб', 'Бұхара'], c: [0, 2, 3] },
+    { id: 'q4', k: 'match', p: 4, img: '', crit: '', text: 'Ғұлама мен оның еңбегін сәйкестендір.', m: [['Махмұд Қашқари', '«Диуани лұғат ат-түрік»'], ['Жүсіп Баласағұн', '«Құтты білік»'], ['Қожа Ахмет Ясауи', '«Диуани хикмет»'], ['Әл-Фараби', '«Қайырымды қала»']] },
+    { id: 'q5', k: 'short', p: 1, img: '', crit: '', text: 'Атлах шайқасы қай жылы болды?', a: '751|751 жыл|751 жылы|751 ж' },
+    { id: 'q6', k: 'open', p: 4, img: '', text: 'Ұлы Жібек жолының Қазақстан қалаларының дамуына әсерін екі дәлелмен түсіндір.', crit: 'Бірінші дәлелді келтіреді (1 балл)\nОны мысалмен түсіндіреді (1 балл)\nЕкінші дәлелді келтіреді (1 балл)\nОны мысалмен түсіндіреді (1 балл)' }] }; }
+  if (S.tests.t209209 && (!S.at || now - S.at > 9e5)) {
+    const M = S.tests.t209209.qs[3].m?.map(m => m[1]) || [], op = 'Жібек жолы арқылы сауда дамып, Отырар мен Тараз сияқты қалалар өсті. Керуен сарайлар салынып, қолөнер дамыды.';
+    [['Айару Сапарова', 13, 11, [0, 1, [0, 2, 3], M, '751', op], []], ['Дінмұхаммед Омаров', 19, 14, [0, 1, [0, 2], [M[0], M[2], M[1], M[3]], '751 жылы', op], [['leave', 5, 42]]], ['Нұрай Әбдіғали', 14, 0, [0, 1, [0, 2, 3], M], []], ['Ерасыл Тұрсын', 12, 0, [0, 3, [0, 1]], [['leave', 3, 65], ['paste', 6, 0], ['leave', 9, 0]]], ['Томирис Қайрат', 20, 9, [2, 1, [0, 2, 3], M, '752', ''], [['leave', 2, 18], ['leave', 5, 71], ['leave', 9, 25]]]].forEach(([name, ago, took, an, ev], i) => {
+      const start = now - ago * 60000, ans = {}, t = {}, done = {}; let c = 0;
+      an.forEach((a, j) => { ans['q' + (j + 1)] = a; const x = [35, 28, 80, 120, 25, 260][j] * (900 + i * 60); t['q' + (j + 1)] = x; c += x; done['q' + (j + 1)] = c; });
+      const id = 'demo' + i; S.tries[id] = { id, tid: 't209209', key: 't209209|6а|' + name.toLowerCase(), name, cls: '6А', token: uid(), start, deadline: start + 15e5, limit: 3, sub: took ? start + took * 60000 : 0, why: i === 4 ? 'limit' : took ? 'self' : '', late: 0, seen: now + 6e5, seq: 1, ans, t, done, cur: an.length - 1, away: i === 3, ev: ev.map(([y, m, d], n) => ({ id: 'e' + n, y, at: m * 60000, d: d * 1000, q: 'q' + (n + 2) })), man: i === 0 ? { q6: 3 } : {}, forg: 0 };
+    });
+    S.at = now; flush();
+  }
+  return core;
+}
+
+const boot = () => { const c = store.get('try'); c ? (page('<div class="wrap"><p class="mut">Жұмыс ашылып жатыр</p></div>'), resume(c).catch(e => { home(); toast(e.message); })) : home(); };
+addEventListener('hashchange', () => { if (!$('.exam')) home(); });
+boot();
+}
+</script></body></html>
