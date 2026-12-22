@@ -204,7 +204,7 @@ function makeCore(db, env) {
     });
     if (!qs.length) fail('Кемінде бір тапсырма қосыңыз.');
     const title = str(d.title, 200); if (!title) fail('Тақырыбын жазыңыз.');
-    return { id: old ? old.id : '', at: old ? old.at : env.now(), open: old ? old.open : false, on: old ? old.on || null : null, kind: d.kind === 'ТЖБ' ? 'ТЖБ' : 'БЖБ', title: title, subject: str(d.subject, 100), cls: str(d.cls, 60),
+    return { id: old ? old.id : '', at: old ? old.at : env.now(), open: old ? old.open : false, on: old ? old.on || null : null, pap: old ? old.pap || {} : {}, kind: d.kind === 'ТЖБ' ? 'ТЖБ' : 'БЖБ', title: title, subject: str(d.subject, 100), cls: str(d.cls, 60),
       min: Math.round(num(d.min, 1, 240, 40)), limit: Math.round(num(d.limit, 0, 20, 0)), shuf: !!d.shuf, fs: !!d.fs, show: !!d.show, lang: d.lang === 'ru' ? 'ru' : 'kk', rs: (Array.isArray(d.rs) ? d.rs : []).slice(0, 20).map(x => str(x, 30)), qs: qs };
   }
   function brief(test, t) {
@@ -260,6 +260,7 @@ function makeCore(db, env) {
       if (!cls) fail('Сыныбыңызды жазыңыз.');
       const rl = ofTest(test), me = rl.filter(c => norm(c.cls) === norm(cls))[0], idx = me ? me.names.map(norm).indexOf(norm(name)) : -1;
       if (rl.length && idx < 0) fail('Атыңызды сынып тізімінен таңдаңыз.');
+      if (me && ((test.pap || {})[me.id] || []).map(norm).indexOf(norm(name)) >= 0) fail('Сен бұл жұмысты қағазбен тапсырғансың. Қате болса, мұғалімге айт.');
       const key = tryKey(test.id, cls, name), old = db.find('tries', key);
       if (old) {
         if (!old.rejoin) fail('Бұл атпен жұмыс басталып қойған. Басқа телефоннан жалғастыру үшін мұғалімнен рұқсат сұраңыз.');
@@ -309,9 +310,14 @@ function makeCore(db, env) {
     delTest(r) { db.list('tries', r.id + '|').forEach(t => db.del('tries', t.id)); db.del('tests', r.id); if (env.forget) env.forget(); return {}; },
     live(r) {
       const test = getTest(r.id), list = db.list('tries', test.id + '|'), seen = {}; list.forEach(t => seen[t.key] = 1);
-      const miss = ofTest(test).map(c => ({ cls: c.cls, names: c.names.filter(n => !seen[tryKey(test.id, c.cls, n)]) }));
+      const miss = ofTest(test).map(c => ({ cls: c.cls, id: c.id, names: c.names.filter(n => !seen[tryKey(test.id, c.cls, n)] && ((test.pap || {})[c.id] || []).indexOf(n) < 0), paper: ((test.pap || {})[c.id] || []).filter(n => c.names.indexOf(n) >= 0) }));
       return { now: env.now(), test: test, list: list.map(t => brief(test, t)), miss: miss };
     },
+    // Қағазбен тапсырғандар: олар «бастамағандар» тізімінен шығады және онлайн бастай алмайды
+    paper(r) { const t = getTest(r.id), c = db.get('cls', str(r.c, 30)) || fail('Сынып табылмады.'); t.pap = t.pap || {}; t.pap[c.id] = c.names.filter(n => (Array.isArray(r.names) ? r.names : []).indexOf(n) >= 0); putTest(t); return {}; },
+    openAll(r) { db.list('tests').forEach(t => { if (!(t.rs || []).length) return; t.on = r.open ? t.rs.slice() : []; t.open = !!r.open; putTest(t); }); return {}; },
+    // Қағазға шығару үшін барлық жауап
+    answers(r) { const test = getTest(r.id); return { now: env.now(), test: test, list: db.list('tries', test.id + '|').map(t => { const b = brief(test, t); b.ans = t.ans; b.ev = t.ev; return b; }) }; },
     rosters() { return { list: rosters() }; },
     saveRoster(r) {
       const cls = str(r.cls, 20).replace(/\s+/g, ''), seen = {};
@@ -334,7 +340,7 @@ function makeCore(db, env) {
     reopen(r) { const t = getTry(r.aid); if (t.sub || env.now() > t.deadline) t.deadline = Math.max(t.deadline, env.now() + 600000); t.sub = 0; t.why = ''; t.late = 0; t.rejoin = true; t.forg = outs(t); putTry(t); return {}; },
     extend(r) { const t = getTry(r.aid); if (t.sub) fail('Жұмыс тапсырылып қойған.'); t.deadline = Math.max(t.deadline, env.now()) + 300000; putTry(t); return {}; }
   };
-  const READ = ['info', 'menu', 'who', 'resume', 'rosters', 'tests', 'test', 'live', 'attempt'];
+  const READ = ['info', 'menu', 'who', 'resume', 'rosters', 'tests', 'test', 'live', 'attempt', 'answers'];
   return {
     score: score, auto: auto,
     handle(r) {
