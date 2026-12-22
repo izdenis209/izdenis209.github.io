@@ -9,7 +9,8 @@ const TEACHER_PASSWORD = 'ОСЫНЫ-ӨЗГЕРТІҢІЗ';
 
 const SHEETS = {
   tests: { name: 'Жұмыстар', head: ['id', 'код', 'тақырып', 'сынып', '', '', '', '', 'дерек (өзгертпеңіз)'] },
-  tries: { name: 'Нәтижелер', head: ['id', 'кілт', 'оқушы', 'сынып', 'балл', 'макс. балл', 'беттен шығу саны', 'минут', 'дерек (өзгертпеңіз)'] }
+  tries: { name: 'Нәтижелер', head: ['id', 'кілт', 'оқушы', 'сынып', 'балл', 'макс. балл', 'беттен шығу саны', 'минут', 'дерек (өзгертпеңіз)'] },
+  cls: { name: 'Сыныптар', head: ['id', 'кілт', 'сынып', 'тіл', 'оқушы саны', '', '', '', 'дерек (өзгертпеңіз)'] }
 };
 const DATA_COL = 9, CHUNK = 45000;
 
@@ -132,6 +133,11 @@ function makeCore(db, env) {
   }
   const outs = t => t.ev.filter(e => e.y === 'leave' || e.y === 'blur').length;
 
+  // Сыныптар тізімі
+  const rosters = () => db.list('cls').sort((a, b) => a.cls.localeCompare(b.cls, 'kk', { numeric: true }));
+  const ofTest = t => { const w = t.rs || []; return w.length ? rosters().filter(c => w.indexOf(c.id) >= 0) : []; };
+  const tryKey = (tid, cls, name) => tid + '|' + norm(cls) + '|' + norm(name);
+
   function getTest(id) { return db.get('tests', id) || fail('Жұмыс табылмады. Кодты тексеріңіз.'); }
   function getTry(id) { return db.get('tries', id) || fail('Оқушы жұмысы табылмады.', 'gone'); }
   function putTest(t) { db.put('tests', t.id, t, [t.id, t.title, t.cls]); }
@@ -150,7 +156,7 @@ function makeCore(db, env) {
       return r;
     });
     return { aid: t.id, token: t.token, name: t.name, cls: t.cls, now: env.now(), start: t.start, deadline: t.deadline, sub: t.sub || 0,
-      test: { id: test.id, kind: test.kind, title: test.title, subject: test.subject, limit: test.limit, fs: test.fs }, forg: t.forg || 0, qs: qs,
+      test: { id: test.id, kind: test.kind, title: test.title, subject: test.subject, limit: test.limit, fs: test.fs, lang: test.lang || 'kk' }, forg: t.forg || 0, qs: qs,
       st: { seq: t.seq, ans: t.ans, t: t.t, done: t.done, cur: t.cur, ev: t.ev }, result: t.sub ? result(test, t) : null };
   }
   function result(test, t) {
@@ -179,7 +185,7 @@ function makeCore(db, env) {
     if (!qs.length) fail('Кемінде бір тапсырма қосыңыз.');
     const title = str(d.title, 200); if (!title) fail('Тақырыбын жазыңыз.');
     return { id: old ? old.id : '', at: old ? old.at : env.now(), open: old ? old.open : false, kind: d.kind === 'ТЖБ' ? 'ТЖБ' : 'БЖБ', title: title, subject: str(d.subject, 100), cls: str(d.cls, 60),
-      min: Math.round(num(d.min, 1, 240, 40)), limit: Math.round(num(d.limit, 0, 20, 0)), shuf: !!d.shuf, fs: !!d.fs, show: !!d.show, qs: qs };
+      min: Math.round(num(d.min, 1, 240, 40)), limit: Math.round(num(d.limit, 0, 20, 0)), shuf: !!d.shuf, fs: !!d.fs, show: !!d.show, lang: d.lang === 'ru' ? 'ru' : 'kk', rs: (Array.isArray(d.rs) ? d.rs : []).slice(0, 20).map(x => str(x, 30)), qs: qs };
   }
   function brief(test, t) {
     const s = score(test, t), now = env.now();
@@ -209,13 +215,16 @@ function makeCore(db, env) {
   const pub = {
     info(r) {
       const t = getTest('t' + str(r.code, 6));
-      return { kind: t.kind, title: t.title, subject: t.subject, cls: t.cls, min: t.min, n: t.qs.length, max: t.qs.reduce((s, q) => s + q.p, 0), open: t.open, limit: t.limit, fs: t.fs };
+      const cl = t.open ? ofTest(t).map(c => ({ cls: c.cls, names: c.names })) : [];
+      return { lang: t.lang || 'kk', classes: cl, kind: t.kind, title: t.title, subject: t.subject, cls: t.cls, min: t.min, n: t.qs.length, max: t.qs.reduce((s, q) => s + q.p, 0), open: t.open, limit: t.limit, fs: t.fs };
     },
     start(r) {
       const test = getTest('t' + str(r.code, 6)), name = str(r.name, 80).replace(/\s+/g, ' '), cls = str(r.cls, 20).replace(/\s+/g, '');
       if (norm(name).split(' ').length < 2) fail('Тегіңіз бен атыңызды толық жазыңыз.');
       if (!cls) fail('Сыныбыңызды жазыңыз.');
-      const key = test.id + '|' + norm(cls) + '|' + norm(name), old = db.find('tries', key);
+      const rl = ofTest(test);
+      if (rl.length && !rl.some(c => norm(c.cls) === norm(cls) && c.names.some(n => norm(n) === norm(name)))) fail('Атыңызды сынып тізімінен таңдаңыз.');
+      const key = tryKey(test.id, cls, name), old = db.find('tries', key);
       if (old) {
         if (!old.rejoin) fail('Бұл атпен жұмыс басталып қойған. Басқа телефоннан жалғастыру үшін мұғалімнен рұқсат сұраңыз.');
         old.rejoin = false; old.token = env.uid(); putTry(old, test); return forStudent(test, old);
@@ -258,7 +267,22 @@ function makeCore(db, env) {
     },
     setOpen(r) { const t = getTest(r.id); t.open = !!r.open; putTest(t); return {}; },
     delTest(r) { db.list('tries', r.id + '|').forEach(t => db.del('tries', t.id)); db.del('tests', r.id); return {}; },
-    live(r) { const test = getTest(r.id); return { now: env.now(), test: test, list: db.list('tries', test.id + '|').map(t => brief(test, t)) }; },
+    live(r) {
+      const test = getTest(r.id), list = db.list('tries', test.id + '|'), seen = {}; list.forEach(t => seen[t.key] = 1);
+      const miss = ofTest(test).map(c => ({ cls: c.cls, names: c.names.filter(n => !seen[tryKey(test.id, c.cls, n)]) }));
+      return { now: env.now(), test: test, list: list.map(t => brief(test, t)), miss: miss };
+    },
+    rosters() { return { list: rosters() }; },
+    saveRoster(r) {
+      const cls = str(r.cls, 20).replace(/\s+/g, ''), seen = {};
+      const names = (Array.isArray(r.names) ? r.names : []).slice(0, 60).map(n => str(n, 80).replace(/\s+/g, ' ')).filter(n => n && !seen[norm(n)] && (seen[norm(n)] = 1));
+      if (!cls) fail('Сынып атын жазыңыз.');
+      if (!names.length) fail('Кемінде бір оқушы жазыңыз.');
+      const bad = names.filter(n => norm(n).split(' ').length < 2); if (bad.length) fail('Тегі мен аты толық емес: ' + bad.slice(0, 3).join(', '));
+      const c = { id: 'c-' + norm(cls), cls: cls, lang: r.lang === 'ru' ? 'ru' : 'kk', names: names };
+      db.put('cls', c.id, c, [c.id, c.cls, c.lang, names.length]); return { id: c.id };
+    },
+    delRoster(r) { db.del('cls', str(r.id, 30)); return {}; },
     attempt(r) { const t = getTry(r.aid), test = getTest(t.tid), b = brief(test, t); b.ans = t.ans; b.man = t.man; b.ev = t.ev; return { test: test, a: b, now: env.now() }; },
     grade(r) {
       const t = getTry(r.aid), test = getTest(t.tid), q = test.qs.filter(x => x.id === r.q)[0] || fail('Тапсырма табылмады.');
@@ -269,7 +293,7 @@ function makeCore(db, env) {
     reopen(r) { const t = getTry(r.aid); if (t.sub || env.now() > t.deadline) t.deadline = Math.max(t.deadline, env.now() + 600000); t.sub = 0; t.why = ''; t.late = 0; t.rejoin = true; t.forg = outs(t); putTry(t); return {}; },
     extend(r) { const t = getTry(r.aid); if (t.sub) fail('Жұмыс тапсырылып қойған.'); t.deadline = Math.max(t.deadline, env.now()) + 300000; putTry(t); return {}; }
   };
-  const READ = ['info', 'resume', 'tests', 'test', 'live', 'attempt'];
+  const READ = ['info', 'resume', 'rosters', 'tests', 'test', 'live', 'attempt'];
   return {
     score: score, auto: auto,
     handle(r) {
